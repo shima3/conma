@@ -2167,6 +2167,7 @@
     "  if (x === null) { if ($nullRef === null) $nullRef = rt.ref(undefined); return $nullRef; }"
     "  if (typeof x !== 'object') return typeof x === 'function' ? $no() : x;"
     "  if (x instanceof $Opaque) return x.m;"
+    "  if (x instanceof $HT) return $htOut(x);"
     "  const b = $back.get(x); if (b) return b.m;"
     "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $fillArray(m, x); return m; }"
     "  if ($isObj(x)) {"
@@ -2259,21 +2260,41 @@
     ;; 待つ頼み：動いていない $HT があれば、順を保てない
     "const $W = function* (p, op, ...a) { $htCross(); return $Yr(yield $Yq(p, op, ...a)); };"
     ;; join：$HT でなければ VM の join。動いていない $HT なら、VM に動かせる処理がないことを確かめ（tasks_idle。何も変えないので、やり直せる
-    ;; ままにする）、$hts を順に動かす。例外で終わった $HT は、VM に終わった処理として置き（task_failed。join されなければ、プログラムの
-    ;; 終わりに出る）、その join は VM で
+    ;; ままにする）、スケジューラと同じ順に動かす：$hts を列にして先頭から動かし、処理の中の spawn（一番外のホストの関数が呼ぶもの）は
+    ;; 列の最後に足す。t が終わった所で、呼んだ側が列に入る位置（そのときの列の長さ）を覚え、そこまで動かす。その後ろに足された処理は、
+    ;; 呼んだ側より後なので $hts に残す（M4 の shima3/conma#104 のレビュー、1）。処理が呼び返したなら、その中の ConMa が VM の列に処理を
+    ;; 入れたかもしれないので、もう一度確かめる（入れていれば、順を保てない）。例外で終わった $HT は、VM に終わった処理として置き（task_failed。
+    ;; join されなければ、プログラムの終わりに出る）、その join は VM で。$Thrown でない例外（$Fatal、rt.Escape）なら、残りは動かさずに
+    ;; 外へ出す（$go が、やり直すか止める）
     "const $joinG = function* (p, t) {"
     "  if (!(t instanceof $HT)) return yield* $W(p, 'callg', 'join', [t]);"
     "  if (t.s === 0) {"
-    "    const ts = $hts; $hts = [];"
-    "    $cr++; const r = rt.callVm($tramp, [], null, 'tasks_idle', [], null);"
-    "    if (r[0] !== 'ok' || $in(r[1]) !== true) { $hts = ts; $htStop(); }"
-    "    for (const h of ts) {"
+    "    const q = $hts; $hts = [];"
+    "    if (!$idle()) { $hts = q; $htStop(); }"
+    "    const cr0 = $cr;"
+    "    let i = 0, until = -1;"
+    "    while (i < q.length && i !== until) {"
+    "      const h = q[i++];"
     "      try { h.v = h.f(); h.s = 1; }"
     "      catch (e) { if (!(e instanceof $Thrown)) throw e; h.s = 2; h.v = e; h.vmt = $vm('task_failed', h.p, e.v, e.vm || e.p === null || e.p === undefined ? null : $P[e.p]); }"
+    "      for (const x of $hts) q.push(x);"
+    "      $hts = [];"
+    "      if (h === t) until = q.length;"
     "    }"
+    "    $hts = q.slice(i);"
+    "    if ($cr !== cr0 && !$idle()) $htStop();"
     "  }"
     "  if (t.s === 1) return t.v;"
     "  return yield* $W(p, 'callg', 'join', [t.vmt]);"
+    "};"
+    ;; VM の列に動かせる処理がないか（何も送らず、やり直せるままにする）
+    "const $idle = () => { $cr++; const r = rt.callVm($tramp, [], null, 'tasks_idle', [], null); return r[0] === 'ok' && $in(r[1]) === true; };"
+    ;; 動き終わった $HT を VM に渡す：値で終わったものは、その値で終わった VM の処理を作る（task_done。M4 のレビュー、3）。例外で終わった
+    ;; ものは task_failed の処理。動いていないものは、順を保てない
+    "const $htOut = (h) => {"
+    "  if (h.s === 0) $htStop();"
+    "  if (h.vmt === null) { $cr++; const r = rt.callVm($tramp, [], null, 'task_done', [$outv(h.v)], null); if (r[0] !== 'ok') throw new $Fatal('task_done'); h.vmt = $in(r[1]); }"
+    "  return h.vmt.m;"
     "};"
     ;; ジェネレータの中の呼び出し：ホストの関数はその場で、VM の関数とメソッドは VProc で（待ってよい）
     ;; ホストのジェネレータ（$HG。段階 H8）は、ホストで 1 つずつ動かし、本体のほかの頼みは、そのまま上へ渡す（待ってよい）
