@@ -101,11 +101,12 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 ### m1/host-tasks（shima3/conma#104）
 
 * 種類：機能（段階 H9。ホストの関数の中の `spawn(アロー関数)` と `join` を、VM に頼まずにホストで動かし、呼び返しや待つ所の後では、処理を VM に渡す。docs/dev/CONJS-HOST-PLAN.md の 37 節）。2026-11-29 に、ユーザーが段階にすることと、VM に渡す方法（ジェネレータを動かす案）を決めた。
-* sjs/include/sjs_host.se：`spawn` を `$spawnH`、`join` を `$joinG` に書き、`spawn` する関数を待つホストの関数にする。補助の JavaScript に `$HT`、`$hts`（セッションごと。`$go` が持つ）、`$W`（待つ頼みは、これを通る）、`$htCross`、`$htGive`（VM に渡す）、`$htRun`（`$runG` が、渡した処理を `['run', k]` で動かす）。conjs/include/conjs_host.se：演算 `tasks_idle`、`task_failed`、`task_done`、`spawn_host`（`Conjs_hostfn_run_task` を本体にした処理を作る）、頼み `host_done`。ジェネレータの番号は、呼び出しごとの Ref（`gref`）に置く（VM は、続けるたびに番号を変える）。ホストの処理が順を保てずに逃げた関数は、ConMa で動かす（`Conjs_hostfn_escaped`）。vm/ は変えていない。
-* conjs/test/step20 の case18（新しい）と case18.host.txt。
+* sjs/include/sjs_host.se：`spawn` を `$spawnH`、`join` を `$joinG` に書き、`spawn` する関数を待つホストの関数にする。補助の JavaScript に `$HT`、`$hts`（セッションごと。`$go` が持つ）、`$W`（待つ頼みは、これを通る）、`$htCross`、`$htGive`（VM に渡す）、`$htRun`（`$runG` が、渡した処理を `['run', k]` で動かす）、`$hlAfter`（`$joinG` が動かす処理の呼び返しが VM の列に処理を入れたら、残りを VM の列の先頭に渡す）。conjs/include/conjs_host.se：演算 `tasks_idle`、`task_failed`、`task_done`、`spawn_host`（`Conjs_hostfn_run_task` を本体にした処理を作る）、`host_task`、`host_front`、`task_yield`、頼み `host_done`、`join_host`。ジェネレータの番号と、渡した処理は、呼び出しごとの Dict（`gref`）に置く（VM は、続けるたびに番号を変える。ホストは処理の番号だけを持つ）。ホストの処理が順を保てずに逃げた関数は、ConMa で動かす（`Conjs_hostfn_escaped`）。vm/ は変えていない。
+* conjs/test/step20 の case18 と case19（新しい）と、その host.txt。
 * 確かめてほしいこと：ConMa 版と同じ出力（M1 は、試しのプログラムを `CONMA_NO_HOSTJS=1` と比べた。37 節の Checked）。処理の中の呼び返しが待つと止まるのは、ほかのホストの関数と同じ（37 節の Left for later の 1）。
-* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（4ca99c6、dea6f57、ce50df1、段階 H9 の版）。conjs/bench/tasks を alpha と交互に 3 回、段階 H9 の版を 1bcf59d と交互に 3 回（37 節の Measured）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（4ca99c6、dea6f57、ce50df1、段階 H9 の版、M4 の dbda8a0 のレビューに答えた版）。conjs/bench/tasks を alpha と交互に 3 回、段階 H9 の版を 1bcf59d と、レビューに答えた版を dbda8a0 と、交互に 3 回（37 節の Measured）。
 * M4 が流したもの（ce50df1、指摘なし）：同じ 4 つと、試しのプログラム a1〜a14、fire を ConMa 版と比べた。止まるのは a8、a9、a13 だけだった（段階 H9 の版で、ConMa 版と同じになった）。
+* M4 が流したもの（dbda8a0）：同じ 4 つと、試しのプログラム n1〜n9 を ConMa 版と比べた。渡す処理が多いと数の 2 乗で遅くなること（n7）と、ホストで動かす処理の呼び返しが ConMa の処理を作ると止まること（n8c、n8d）を見つけた（直した。37 節）。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）。
 
 ### m2/gen-host（shima3/conma#103）

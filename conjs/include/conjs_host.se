@@ -71,9 +71,10 @@
   __Dict_lookup_or__ G "" __print_exit_error__ ,(ids)
   __Dict_lookup_or__ H "cls" __print_exit_error__ ,(withClasses)
   __if_then_else__ withClasses (,() Conjs_hostfn_classes ,(t) __LList_cons__ t hargs) (,() __NULL__ hargs) ,(hargs)
-  ;; gref：待つホストの関数のジェネレータの今の番号（VM は、続けるたびに番号を変える）。VM に渡したホストの処理（spawn_host）も、
-  ;; これでジェネレータを続ける
-  __Ref_new__ __NULL__ ,(gref)
+  ;; gref：キー "g" に、待つホストの関数のジェネレータの今の番号（VM は、続けるたびに番号を変える）。VM に渡したホストの処理
+  ;; （spawn_host）も、これでジェネレータを続ける。キー k（数）に、VM に渡した k 番目のホストの処理（ホストには番号だけを渡す。
+  ;; 処理の値をセッションに入れると、VM との行き来のたびに、その節のすべてを比べる：M4 の shima3/conma#104 のレビュー、1）
+  __Dict_new__ ,(gref)
   Conjs_hostfn_vm G H name gref ,(tramp)
   __LList_cons__ tramp hargs ,(hargs)
   __LList_cons__ ids hargs ,(hargs)
@@ -91,7 +92,7 @@
   __String_equal__ status "ok" ,(test__) __if__ test__ (,() Conjs_hostfn_done G H name r ,(v) return v) ,()
   __String_equal__ status "yield" ,(test__) __unless__ test__ (,() Conjs_hostfn_stop name r) ,()
   __LList_uncons__ __print_exit_error__ r ,(g rest)
-  __Ref_set__ gref g ,()
+  __Dict_put__ gref "g" g ,()
   __LList_uncons__ __print_exit_error__ rest ,(req rest2)
   ;; 頼み：(位置 op 引数 console.log の行)
   __LList_uncons__ __print_exit_error__ req ,(pos req)
@@ -104,9 +105,20 @@
   ;; 本体が終わり、VM に渡したホストの処理がまだ残るとき（$runG）：値を返し、ジェネレータは、その処理のために残す
   __String_equal__ op "host_done" ,(test__) __if__ test__
     (,() Sjs_arg margs ,(fin more) Conjs_hostfn_done G H name fin ,(v) return v) ,()
+  ;; VM に渡した k 番目のホストの処理の join
+  __String_equal__ op "join_host" ,(isJoin)
+  __if_then_else__ isJoin
+    (,()
+      Sjs_arg margs ,(k more)
+      __Dict_lookup_or__ gref k __print_exit_error__ ,(t)
+      __LList_cons__ t __NULL__ ,(l)
+      __LList_cons__ l __NULL__ ,(l)
+      __LList_cons__ "join" l ,(l)
+      __NULL__ "callg" l)
+    (,() __NULL__ op margs) ,(op margs)
   Conjs_hostfn_vm_run G lines pos op margs gl ,(answer)
   ;; 待つ間に、VM に渡したホストの処理がジェネレータを続けたかもしれないので、今の番号で続ける
-  __Ref_get__ gref ,(g)
+  __Dict_lookup_or__ gref "g" __print_exit_error__ ,(g)
   __JS_fn_resume__ (,(e) Conjs_hostfn_stop name e) g "next" answer ,(status2 r2)
   Conjs_hostfn_wait G H name gref status2 r2)
 
@@ -235,10 +247,18 @@
 (define Conjs_hostfn_vm_tramp ,(G H name gref lines pos op args gl)
   __Cont_get__ ,(return)
   __String_equal__ op "spawn_host" ,(test__) __if__ test__ (,() Conjs_hostfn_spawn_host G H name gref args ,(r) return r) ,()
+  ;; VM に渡した k 番目のホストの処理の値（ホストがそれを VM に返すとき。sjs_host.se の $htOut）
+  __String_equal__ op "host_task" ,(test__) __if__ test__
+    (,()
+      Sjs_arg args ,(k rest)
+      __Dict_lookup_or__ gref k __print_exit_error__ ,(t)
+      __LList_cons__ t __NULL__ ,(l)
+      __LList_cons__ "ok" l ,(r)
+      return r) ,()
   Conjs_hostfn_vm_run G lines pos op args gl)
 
 ;; ホストの処理を VM に渡す（sjs_host.se の $htGive。docs/dev/CONJS-HOST-PLAN.md の 37 節、To do の 1）：k 番目の処理の本体
-;; （Conjs_hostfn_run_task）で、スケジューラの処理を作り（ConJS の spawn と同じ）、("ok" 処理) を返す。gref がない（ジェネレータ
+;; （Conjs_hostfn_run_task）で、スケジューラの処理を作り（ConJS の spawn と同じ）、gref のキー k に置いて、("ok" k) を返す。gref がない（ジェネレータ
 ;; 関数。段階 H8）なら ("ok" null)：ホストは渡さずに止める
 (define Conjs_hostfn_spawn_host ,(G H name gref args)
   __Cont_get__ ,(return)
@@ -246,7 +266,8 @@
   Sjs_arg args ,(k rest)
   Sjs_function G "" (,(a) Conjs_hostfn_run_task G H name gref k) ,(f)
   Conjs_spawn G f ,(t)
-  __LList_cons__ t __NULL__ ,(l)
+  __Dict_put__ gref k t ,()
+  __LList_cons__ k __NULL__ ,(l)
   __LList_cons__ "ok" l)
 
 ;; VM に渡した k 番目のホストの処理の本体：ジェネレータに ("run" k) を送ってホストで動かし、答え
@@ -254,7 +275,7 @@
 ;; 終われば（最後の処理）、答えは戻り値。続けられなくなったとき（{ fatal }）は、Conjs_hostfn_done が止める
 (define Conjs_hostfn_run_task ,(G H name gref k)
   __Cont_get__ ,(return)
-  __Ref_get__ gref ,(g)
+  __Dict_lookup_or__ gref "g" __print_exit_error__ ,(g)
   __LList_cons__ k __NULL__ ,(answer)
   __LList_cons__ "run" answer ,(answer)
   __JS_fn_resume__ (,(e) Conjs_hostfn_stop name e) g "next" answer ,(status r)
@@ -264,7 +285,7 @@
   __if_then_else__ isYield
     (,()
       __LList_uncons__ __print_exit_error__ r ,(g2 rest)
-      __Ref_set__ gref g2 ,()
+      __Dict_put__ gref "g" g2 ,()
       __LList_uncons__ __print_exit_error__ rest ,(req rest2)
       __NULL__ req)
     (,() __NULL__ r) ,(req)
@@ -400,6 +421,8 @@
   ;; 列の順と同じ）。task_failed は、ホストで例外 a（位置 b）で終わった処理を、終わった処理として置き、join されなければ、プログラムの
   ;; 終わりに出す（Kit_sched_finish と同じ）。task_done は、ホストで値 a で終わった処理を、終わった処理として作る（M4 の shima3/conma#104 の
   ;; レビュー、3：動き終わった処理を VM に渡すとき）
+  __String_equal__ op "host_front" ,(test__) __if__ test__ (,() Conjs_hostfn_front a ,() return __NULL__) ,()
+  __String_equal__ op "task_yield" ,(test__) __if__ test__ (,() Conjs_hostfn_yield ,() return __NULL__) ,()
   __String_equal__ op "tasks_idle" ,(test__) __if__ test__
     (,()
       Kit_sched_state ,(S)
@@ -422,6 +445,42 @@
       Conjs_instanceof a F ,(v)
       return v) ,()
   Sjs_type_error "conjs: host: an unknown operation")
+
+;; スケジューラの列の最後の n 個を、同じ順で列の先頭に移す（sjs_host.se の $hlAfter：ホストで動かす処理の呼び返しが VM の列に
+;; 処理を入れた後、それより前にいる、動いていない処理を VM に渡したとき。M4 の shima3/conma#104 のレビュー、2）
+(define Conjs_hostfn_front ,(n)
+  Kit_sched_state ,(S)
+  Kit_sched_get S "in" ,(in)
+  Kit_sched_get S "out" ,(out)
+  ;; in は、列の後ろからの順：その先頭の n 個を、列の順にして front に
+  Conjs_hostfn_take in n __NULL__ ,(front rest)
+  Kit_sched_reverse rest __NULL__ ,(r)
+  Kit_sched_reverse out __NULL__ ,(rout)
+  Kit_sched_reverse rout r ,(mid)
+  Kit_sched_reverse front __NULL__ ,(rfront)
+  Kit_sched_reverse rfront mid ,(all)
+  Kit_sched_set S "in" __NULL__ ,()
+  Kit_sched_set S "out" all)
+
+(define Conjs_hostfn_take ,(l n acc)
+  __Cont_get__ ,(return)
+  __Number_is_zero__ n ,(test__) __if__ test__ (,() return acc l) ,()
+  __LList_uncons__ __print_exit_error__ l ,(x rest)
+  __LList_cons__ x acc ,(acc)
+  Kit_sched_num "1" ,(one)
+  __Number_subtract__ n one ,(n)
+  Conjs_hostfn_take rest n acc)
+
+;; 今の処理を、スケジューラの列の最後に並び直す（sjs_host.se の $joinG：ホストで動かした処理が終わった後、その呼び返しが VM の列に
+;; 入れた処理の後ろへ。M4 の shima3/conma#104 のレビュー、2）
+(define Conjs_hostfn_yield ,()
+  Kit_sched_state ,(S)
+  (,()
+    __Cont_get__ ,(k)
+    Kit_sched_suspend S k "ready" ,(me)
+    Kit_sched_enqueue S me k __NULL__ ,()
+    Kit_sched_next S) ,(r)
+  Kit_sched_set_running S)
 
 ;; console.log の行を、ConJS の console.log で出す（行は文字列なので、そのまま出る）
 (define Conjs_hostfn_print ,(G lines)
