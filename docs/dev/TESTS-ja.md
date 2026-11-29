@@ -107,6 +107,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（4ca99c6、dea6f57、ce50df1、段階 H9 の版、M4 の dbda8a0 のレビューに答えた版）。conjs/bench/tasks を alpha と交互に 3 回、段階 H9 の版を 1bcf59d と、レビューに答えた版を dbda8a0 と、交互に 3 回（37 節の Measured）。
 * M4 が流したもの（ce50df1、指摘なし）：同じ 4 つと、試しのプログラム a1〜a14、fire を ConMa 版と比べた。止まるのは a8、a9、a13 だけだった（段階 H9 の版で、ConMa 版と同じになった）。
 * M4 が流したもの（dbda8a0）：同じ 4 つと、試しのプログラム n1〜n9 を ConMa 版と比べた。渡す処理が多いと数の 2 乗で遅くなること（n7）と、ホストで動かす処理の呼び返しが ConMa の処理を作ると止まること（n8c、n8d）を見つけた（直した。37 節）。
+* M4 が流したもの（ab22e8e、指摘なし）：同じ 4 つ（case19 を含む）と、試しのプログラム（前のものと、`$hlAfter`、`host_front`、`task_yield` を狙った m1〜m6）を ConMa 版と比べた。違うのは、37 節に書いた n11 だけだった。n7 は、N = 20000 で 1.11 秒（ConMa 版 1.32 秒）。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）。
 
 ### m2/gen-host（shima3/conma#103）
