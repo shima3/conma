@@ -2023,6 +2023,10 @@
     "class $Fatal extends Error {}"
     "class $NoHost extends $Fatal {}"
     "let $committed = false, $tramp = null;"
+    ;; VM に入った回数（$go に入るたびと、$callVm から戻るたび）。VM の列は VM のコードでしか変わらないので、tasks_idle の答えが真だった後に
+    ;; これが変わっていなければ、答えも同じ（$idle。docs/dev/CONJS-HOST-PLAN.md の 39 節）
+    "let $ep = 0, $idleEp = -1;"
+    "const $callVm = (...a) => { try { return rt.callVm(...a); } finally { $ep++; } };"
     "const $no = () => { throw $committed ? new $NoHost('not on the host') : new rt.Escape('not on the host'); };"
     "const $slow = (p, op, ...a) => $committed ? $vm(op, p, ...a) : $no();"
     "const $n = (x) => typeof x === 'number' ? x : $no();"
@@ -2116,7 +2120,7 @@
     ;; ホストのジェネレータを、ふつうのホストの関数の中で回す（段階 H8）：本体の $Give の値を出し、ほかの頼み（VM の関数の呼び出しなど）
     ;; は、その場で VM に頼む（入れ子の実行。待てば止める。待つジェネレータ関数を呼ぶ関数は、ジェネレータとして書くので、ここには
     ;; 来ない）。途中で抜ければ return で閉じる（finally の頼みも動かし、そこの yield で止まる。ConMa 版の Sjs_iter_close と同じ）
-    "const $vmReq = (q) => { $htCross(); $cr++; try { return rt.callVm($tramp, q[3], q[0], q[1], q[2], q[4]); } catch (e) { if (e instanceof rt.Escape) throw new $Fatal(`a call back could not finish: ${e.message}`); throw e; } };"
+    "const $vmReq = (q) => { $htCross(); $cr++; try { return $callVm($tramp, q[3], q[0], q[1], q[2], q[4]); } catch (e) { if (e instanceof rt.Escape) throw new $Fatal(`a call back could not finish: ${e.message}`); throw e; } };"
     "const $hgNext = (h) => { for (;;) { const s = h.it.next(h.msg); h.msg = undefined; if (s.done) { h.done = true; return { value: undefined, done: true }; } if (s.value instanceof $Give) return { value: s.value.v, done: false }; h.msg = $vmReq(s.value); } };"
     "const $hgClose = (h) => { if (h.done) return; h.done = true; let s = h.it.return(undefined); while (!s.done && !(s.value instanceof $Give)) s = h.it.next($vmReq(s.value)); };"
     "const $hgIter = (h) => ({ [Symbol.iterator]() { return this; }, next() { return h.done ? { value: undefined, done: true } : $hgNext(h); }, return() { $hgClose(h); return { value: undefined, done: true }; } });"
@@ -2239,7 +2243,7 @@
     "  const hs = $hts; $hts = [];"
     "  for (let j = 0; j < hs.length; j++) {"
     "    const h = hs[j], k = $st.handed.length; $st.handed.push(h); $cr++;"
-    "    const r = rt.callVm($tramp, [], null, 'spawn_host', [k], null);"
+    "    const r = $callVm($tramp, [], null, 'spawn_host', [k], null);"
     "    const v = r[0] === 'ok' ? $in(r[1]) : null;"
     "    if (v === null || v === undefined) { $st.handed.pop(); if (j === 0) { $hts = hs; return false; } throw new $Fatal('spawn_host'); }"
     "    h.s = 3; h.k = v;"
@@ -2254,7 +2258,7 @@
     "const $hlAfter = (L) => {"
     "  if (L.gave || L.until !== -1 || !$canGive() || $idle()) return;"
     "  const n = L.q.length - L.i; $hts = L.q.splice(L.i); $htq = null;"
-    "  if (n > 0) { if (!$htGive()) { L.q.push(...$hts); $hts = []; $htq = L.q; return; } $cr++; const r = rt.callVm($tramp, [], null, 'host_front', [n], null); if (r[0] !== 'ok') throw new $Fatal('host_front'); }"
+    "  if (n > 0) { if (!$htGive()) { L.q.push(...$hts); $hts = []; $htq = L.q; return; } $cr++; const r = $callVm($tramp, [], null, 'host_front', [n], null); if (r[0] !== 'ok') throw new $Fatal('host_front'); }"
     "  L.gave = true;"
     "};"
     "const $spawnH = (f, p) => { if (typeof f !== 'function') $no(); const t = new $HT(f, p); ($htq !== null ? $htq : $hts).push(t); return t; };"
@@ -2268,7 +2272,7 @@
     "  const lines = $out; $out = [];"
     "  let r;"
     "  const gl = $gout();"
-    "  try { r = rt.callVm($tramp, lines, p === null || p === undefined ? null : $P[p], op, margs, gl); }"
+    "  try { r = $callVm($tramp, lines, p === null || p === undefined ? null : $P[p], op, margs, gl); }"
     "  catch (e) { if (e instanceof rt.Escape && (calls || $committed)) throw new $Fatal(`a call back could not finish: ${e.message}`); throw e; }"
     "  if (calls) $committed = $committed || 'calling back';"
     "  if ($hl !== null && calls && op !== 'task_failed') $hlAfter($hl);"
@@ -2288,6 +2292,7 @@
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
+    "  $ep++;"
     "  const savedq = $htq, savedl = $hl, savedSt = $st; $htq = null; $hl = null; $st = st;"
     "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
     "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
@@ -2377,13 +2382,13 @@
     "  if (t.s === 1) return t.v;"
     "  return yield* $vmJoin(p, t);"
     "};"
-    ;; VM の列に動かせる処理がないか（何も送らず、やり直せるままにする）
-    "const $idle = () => { $cr++; const r = rt.callVm($tramp, [], null, 'tasks_idle', [], null); return r[0] === 'ok' && $in(r[1]) === true; };"
+    ;; VM の列に動かせる処理がないか（何も送らず、やり直せるままにする）。前に真と答えてから VM に入っていなければ、尋ねない
+    "const $idle = () => { if ($idleEp === $ep) return true; $cr++; const r = $callVm($tramp, [], null, 'tasks_idle', [], null); const v = r[0] === 'ok' && $in(r[1]) === true; if (v) $idleEp = $ep; return v; };"
     ;; 動き終わった $HT を VM に渡す：値で終わったものは、その値で終わった VM の処理を作る（task_done。M4 のレビュー、3）。例外で終わった
     ;; ものは task_failed の処理。動いていないものは、順を保てない
     "const $htOut = (h) => {"
     "  if (h.s === 0) $htCross();"
-    "  if (h.vmt === null) { $cr++; const r = h.k !== null ? rt.callVm($tramp, [], null, 'host_task', [h.k], null) : rt.callVm($tramp, [], null, 'task_done', [$outv(h.v)], null); if (r[0] !== 'ok') throw new $Fatal('task_done'); h.vmt = $in(r[1]); }"
+    "  if (h.vmt === null) { $cr++; const r = h.k !== null ? $callVm($tramp, [], null, 'host_task', [h.k], null) : $callVm($tramp, [], null, 'task_done', [$outv(h.v)], null); if (r[0] !== 'ok') throw new $Fatal('task_done'); h.vmt = $in(r[1]); }"
     "  return h.vmt.m;"
     "};"
     ;; ジェネレータの中の呼び出し：ホストの関数はその場で、VM の関数とメソッドは VProc で（待ってよい）
