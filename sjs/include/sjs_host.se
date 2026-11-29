@@ -2187,11 +2187,11 @@
     ;; 入れる関数 }。VM へ渡るたびに、書いた変数を VM に送り（ConMa が代入する）、戻ったら、使う変数を読み直す（その間にほかの処理や
     ;; ConMa の関数が変えたもの）
     "let $gio = null;"
-    "let $hts = [];"
+    "let $hts = [], $htq = null;"
     "const $htStop = () => { $hts = []; const m = 'a task made on the host could not keep its place'; throw $committed ? new $Fatal(m) : new rt.Escape(m); };"
     "const $htCross = () => { if ($hts.length > 0) $htStop(); };"
     "const $htLeft = $htCross;"
-    "const $spawnH = (f, p) => { if (typeof f !== 'function') $no(); const t = new $HT(f, p); $hts.push(t); return t; };"
+    "const $spawnH = (f, p) => { if (typeof f !== 'function') $no(); const t = new $HT(f, p); ($htq !== null ? $htq : $hts).push(t); return t; };"
     ;; 値の配列を、もう 1 つの配列に包んで送る（書いた変数がないとき、空の配列は VM で null になり、「文でない」と区別できないので）
     "const $gout = () => $gio === null ? null : [$gio.get().map($outv)];"
     "const $gin = (r) => { if ($gio !== null && r.length > 2) $gio.set(r[2].map($in)); };"
@@ -2221,6 +2221,7 @@
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
+    "  const savedq = $htq; $htq = null;"
     "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
     "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
     "  try {"
@@ -2234,6 +2235,7 @@
     "  } finally {"
     "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio, hts: $hts });"
     "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = saved;"
+    "    $htq = savedq;"
     "  }"
     "};"
     "const $enter = (ids, tramp, cls, body) => $go($fresh(ids, tramp, cls), () => ({ done: true, value: body() }));"
@@ -2261,7 +2263,7 @@
     "const $W = function* (p, op, ...a) { $htCross(); return $Yr(yield $Yq(p, op, ...a)); };"
     ;; join：$HT でなければ VM の join。動いていない $HT なら、VM に動かせる処理がないことを確かめ（tasks_idle。何も変えないので、やり直せる
     ;; ままにする）、スケジューラと同じ順に動かす：$hts を列にして先頭から動かし、処理の中の spawn（一番外のホストの関数が呼ぶもの）は
-    ;; 列の最後に足す。t が終わった所で、呼んだ側が列に入る位置（そのときの列の長さ）を覚え、そこまで動かす。その後ろに足された処理は、
+    ;; 列の最後に足す（$joinG が動かす間は、$spawnH が $htq に直に足すので、処理が終わる前に VM へ渡っても、$hts は空のまま。M4 の確認、1）。t が終わった所で、呼んだ側が列に入る位置（そのときの列の長さ）を覚え、そこまで動かす。その後ろに足された処理は、
     ;; 呼んだ側より後なので $hts に残す（M4 の shima3/conma#104 のレビュー、1）。処理が呼び返したなら、その中の ConMa が VM の列に処理を
     ;; 入れたかもしれないので、もう一度確かめる（入れていれば、順を保てない）。例外で終わった $HT は、VM に終わった処理として置き（task_failed。
     ;; join されなければ、プログラムの終わりに出る）、その join は VM で。$Thrown でない例外（$Fatal、rt.Escape）なら、残りは動かさずに
@@ -2273,14 +2275,15 @@
     "    if (!$idle()) { $hts = q; $htStop(); }"
     "    const cr0 = $cr;"
     "    let i = 0, until = -1;"
-    "    while (i < q.length && i !== until) {"
-    "      const h = q[i++];"
-    "      try { h.v = h.f(); h.s = 1; }"
-    "      catch (e) { if (!(e instanceof $Thrown)) throw e; h.s = 2; h.v = e; h.vmt = $vm('task_failed', h.p, e.v, e.vm || e.p === null || e.p === undefined ? null : $P[e.p]); }"
-    "      for (const x of $hts) q.push(x);"
-    "      $hts = [];"
-    "      if (h === t) until = q.length;"
-    "    }"
+    "    $htq = q;"
+    "    try {"
+    "      while (i < q.length && i !== until) {"
+    "        const h = q[i++];"
+    "        try { h.v = h.f(); h.s = 1; }"
+    "        catch (e) { if (!(e instanceof $Thrown)) throw e; h.s = 2; h.v = e; h.vmt = $vm('task_failed', h.p, e.v, e.vm || e.p === null || e.p === undefined ? null : $P[e.p]); }"
+    "        if (h === t) until = q.length;"
+    "      }"
+    "    } finally { $htq = null; }"
     "    $hts = q.slice(i);"
     "    if ($cr !== cr0 && !$idle()) $htStop();"
     "  }"
