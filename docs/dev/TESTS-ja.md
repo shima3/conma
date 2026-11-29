@@ -104,4 +104,5 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * sjs/include/sjs_host.se：組み込みのエラーの `new` を `$newE(P_$Error, [...])` にする。`$errP` が、プロトタイプにクラスの名前 `"$Error"` などを置く。conjs/include/conjs_class.se：`Conjs_error_class` が、記録をホストの表に `"$Error"` などの名前で置く（`Conjs_hostfn_class`）。
 * conjs/test/step20/case13.host.txt から `check` の行を消し、case13.con.js の冒頭のコメントを直した（行の数は同じ）。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べた（40 節の Checked）。`new Error` のループ、conjs/bench/exceptions、起動を alpha d6d089d と交互に 3 回（40 節の Measured）。
+* M4 が流したもの（75d63f8、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10、H9b）と、新しい g1〜g8（5 つの組み込みのエラーと、いろいろな `message`、ConMa の呼び返しが投げたエラー、`Bad` とまぜて 30,000 回、`new Error` を書いていない関数がエラーを返す形）を ConMa 版と比べ、違うのは 37 節の n11 だけだった。`new Error` のループ（9,000 回）は、alpha bcafeb1 の 5.6〜5.7 秒に対して 0.17 秒。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
