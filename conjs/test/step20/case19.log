@@ -1,0 +1,19 @@
+afterWait waits
+in t
+from cb in t
+afterWait 1
+t start
+t1
+t2
+in u
+in v
+from cb t1
+from cb t2
+after t 1
+after v 3
+from cb in v
+in w
+from cb in w
+beforeWait 10
+many 4498500
+exit: 0
