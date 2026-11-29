@@ -97,3 +97,11 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 ## 申し送り
 
 次に全部流す人への申し送り。作業した人が、作業のブランチの見出し（`### m4/chan` など）の下に書いて alpha にマージし、テストの担当者は、その見出しを含む alpha を自分のブランチ（`m2/test` など。機械と `test`）で全部流して確かめたら、その見出しの行を消して記録（docs/dev/TESTS-RECORD-ja.md）の行を足す（docs/dev/CONTRIBUTING.md の「Branches and Git settings」）。見出しを書かないのは、変えたファイルがすべて文書（docs/dev/CONTRIBUTING.md の Branches の 5 の、`docs/` と `.github/` の下のファイルと、`*.md`）で、ベンチマークも頼まないブランチだけ（2026-11-21 から。設計の案など。変えたものは、コミットのメッセージと PR にある）。ほかのファイルを 1 つでも変えたブランチには、どの suite も読まないと思うファイル（`.gitignore`、見本のページなど）だけでも、見出しを書く（テストの担当者は、それも含めて全部流すので、何が変わったかを知る必要がある）。Full Bench（Full ConMa Bench、Full ConSh Bench、Full SJS Bench、Full ConJS Bench）も、ここで「ベンチマーク：」で始まる行で頼む。行には、4 つのどれか、測るコミット（7 桁。前後を比べるなら前のコミットも）、版（最適化版＋transpiled VM など）を書き、測る人は書かない。Full Bench は、ディレクトリのすべてのベンチマークを、書いた版だけで測る（すべての版で流す Full Test とは違う。版を書かなければ、表が比べるすべての版）。誰がいつ測るかはユーザーが決め、測る人は、その行を見ただけでは始めない。Full Bench でない測り直しは、変更した開発者が、ユーザーの指示を待たずに自分で測る（2026-11-18 から。それまでは、どの測り直しもここで頼んでいた）。その行は、測った人が、測ったブランチ（`m2/bench-1a2b3c4` など。機械と、測ったコミットの 7 桁）で消すまで残し（テストが済んでも消さない）、見出しは、その下の行がすべてなくなったときに消す（同じ文書の「Benchmarks」）。全部流している間に alpha に入ったブランチの見出しは、次に流すまで残す（記録には流したコミットだけを書く）。2026-11-16 までは、作業のブランチを作らずに alpha に書いていたので、見出しは alpha にした。見出しの下には「種類：」の行を書き、機能（機能を足した）、直し（直しただけ）、両方、なし（テスト、ベンチマーク、ワークフローだけ）のどれかを書く。テストの担当者は、Full Test で消す見出しのこの行を見て VERSION を上げる（2026-11-24 から。docs/dev/CONTRIBUTING.md の Versions）。
+
+### m1/idle-cache（shima3/conma#106）
+
+* 種類：機能（段階 H9b。ホストが VM の列が空いているかを尋ねる `tasks_idle` の答えを、VM に入っていない間は使い回す。docs/dev/CONJS-HOST-PLAN.md の 39 節）。
+* sjs/include/sjs_host.se：`$ep`（ホストに入るたびと、VM を呼んで戻るたびに増える）、`$idleEp`、`$callVm`（すべての `rt.callVm` を包む）。`$go` が `$ep` を増やし、`$idle` は、前に真と答えたときから `$ep` が変わっていなければ尋ねない。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。H9 の試しのプログラム（q104〜q106）を `CONMA_NO_HOSTJS=1` と比べた（39 節の Checked）。conjs/bench/tasks と exceptions を alpha 9aabbd1 と交互に 3 回（39 節の Measured）。
+* M4 が流したもの（ebe0730、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10）と、答えを使い回した後に列が変わる形を狙った k1〜k7 を ConMa 版と比べ、違うのは 37 節の n11 だけだった。tasks（60000）は、alpha 9aabbd1 の 1.75 秒に対して 0.63 秒（M4 の worktree には Rust VM がなく、変換を wasm 版で行うので、起動が長い）。
+* 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
