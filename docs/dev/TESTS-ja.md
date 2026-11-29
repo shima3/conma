@@ -105,3 +105,11 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。H9 の試しのプログラム（q104〜q106）を `CONMA_NO_HOSTJS=1` と比べた（39 節の Checked）。conjs/bench/tasks と exceptions を alpha 9aabbd1 と交互に 3 回（39 節の Measured）。
 * M4 が流したもの（ebe0730、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10）と、答えを使い回した後に列が変わる形を狙った k1〜k7 を ConMa 版と比べ、違うのは 37 節の n11 だけだった。tasks（60000）は、alpha 9aabbd1 の 1.75 秒に対して 0.63 秒（M4 の worktree には Rust VM がなく、変換を wasm 版で行うので、起動が長い）。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
+
+### m1/host-new-error
+
+* 種類：両方（段階 H10b。ホストの関数の中の `new Error(...)` などの組み込みのエラーを、VM で作らずにホストで作る。直しでもある：これまでは、1 回の呼び出しの中で `throw new Error(...)` を繰り返すと、回数の 2 乗の時間がかかった。docs/dev/CONJS-HOST-PLAN.md の 40 節）。
+* sjs/include/sjs_host.se：組み込みのエラーの `new` を `$newE(P_$Error, [...])` にする。`$errP` が、プロトタイプにクラスの名前 `"$Error"` などを置く。conjs/include/conjs_class.se：`Conjs_error_class` が、記録をホストの表に `"$Error"` などの名前で置く（`Conjs_hostfn_class`）。
+* conjs/test/step20/case13.host.txt から `check` の行を消し、case13.con.js の冒頭のコメントを直した（行の数は同じ）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べた（40 節の Checked）。`new Error` のループ、conjs/bench/exceptions、起動を alpha d6d089d と交互に 3 回（40 節の Measured）。
+* 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。

@@ -1,6 +1,6 @@
-// new Error, the built-in errors, typeof and JSON in host functions (docs/dev/CONJS-HOST-PLAN.md, stage H5e). The
-// errors are made by the VM (the same name, message and class as in ConMa); JSON uses the engine of the host where it
-// gives what ConJS gives, and the VM elsewhere. The log is the same on every VM.
+// new Error, the built-in errors, typeof and JSON in host functions (docs/dev/CONJS-HOST-PLAN.md, stages H5e, H10b).
+// The errors are made on the host since H10b (by the VM before), with the record of ConMa when they go to the VM; JSON
+// uses the engine of the host where it gives what ConJS gives, and the VM elsewhere. The log is the same on every VM.
 function check(x) {
   if (typeof x !== "number") throw new TypeError(`not a number: ${typeof x}`)
   if (x < 0) throw new RangeError("negative")

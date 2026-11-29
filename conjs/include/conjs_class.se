@@ -31,6 +31,10 @@
   Conjs_method R "name" (,(self) __NULL__ name) ,()
   Conjs_method R "toString" (,(self) Sjs_function G "toString" (,(args) Sjs_to_string self)) ,()
   __Dict_put__ G name F ,()
+  ;; ホストで new したエラー（sjs_host.se の P_$Error など）を VM に渡すとき、この記録を使う（"$Error" などの名前で。
+  ;; docs/dev/CONJS-HOST-PLAN.md の 40 節）
+  __String_concat__ "$" name ,(hname)
+  Conjs_hostfn_class hname R ,()
   __NULL__ R)
 
 ;; エラーのオブジェクトにする：message を、名前の一覧に入れずに持つ（sjs_rt.se の Sjs_error_object と同じ。name は

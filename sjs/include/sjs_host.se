@@ -1614,18 +1614,18 @@
       Wx_t callee ,(ct)
       __String_equal__ ct "id" ,(test__) __unless__ test__ (,() Hx_fail cx) ,()
       Kit_parse_get callee "name" ,(cname)
-      ;; 組み込みのエラー（段階 H5e。一番外で宣言されず、代入されないとき）：VM で new する（名前、メッセージ、クラスの記録を
-      ;; ConMa 版と同じにするため）。呼び返しと同じく、その後は ConMa 版でやり直せない
+      ;; 組み込みのエラー（一番外で宣言されず、代入されないとき）：ホストのプロトタイプ（P_$Error など。段階 H10）で作る
+      ;; （docs/dev/CONJS-HOST-PLAN.md の 40 節。段階 H5e からは、VM で new していた）。VM に渡すときは、VM の組み込みの記録
+      ;; （conjs_class.se の Conjs_error_class が "$Error" などで覚える）を使うので、クラスの記録の表を受け取る（"#new"）
       Kit_lex_in_words cname "Error TypeError RangeError SyntaxError ReferenceError" ,(isErr)
       Hx_builtin cx callee cname ,(isBuiltin)
       __and__ isErr isBuiltin ,(test__) __if__ test__
         (,()
+          __Dict_lookup_or__ cx "H" __print_exit_error__ ,(H0)
+          __Dict_put__ H0 "#new" __TRUE__ ,()
           Kit_parse_get e "args" ,(eargs)
           Hx_args cx eargs "" ,(eac)
-          Sjs_json_string cname ,(ecq)
-          Hx_pos cx e ,(ep)
-          Kit_code_cat5 "$vm('new', " ep ", " ecq ", [" ,(c)
-          Kit_code_cat3 c eac "])" ,(c)
+          Kit_code_cat5 "$newE(P_$" cname ", [" eac "])" ,(c)
           return c) ,()
       Hx_class_name cx cname ,(ok)
       __unless__ ok (,() Hx_fail cx) ,()
@@ -2087,9 +2087,10 @@
     ;; ConMa でもメソッドの表から見つかる（インスタンスの自分のプロパティでない）。toString は VM で。エラーのインスタンスは、message を
     ;; 列挙しない自分のプロパティに持つ（ConMa の Conjs_error_init も、名前の一覧に入れない）
     "const $E = Symbol('error');"
-    "const $errP = (name, parent) => { const P = Object.create(parent); P[$K] = true; P[$E] = name; P.name = name; P.toString = $nom; $protos.add(P); return P; };"
+    "const $errP = (name, parent) => { const P = Object.create(parent); P[$K] = true; P[$E] = name; P[$N] = '$' + name; P.name = name; P.toString = $nom; $protos.add(P); return P; };"
     "const $msg = (o, m) => { Object.defineProperty(o, 'message', { value: m, writable: true, enumerable: false, configurable: true }); };"
     "const $errInit = (o, a) => { const m = a[0]; $msg(o, m === undefined ? '' : m === null ? 'null' : $S(m, null)); return null; };"
+    "const $newE = (P, a) => { const o = Object.create(P); $errInit(o, a); return o; };"
     "const P_$Error = $errP('Error', null), P_$TypeError = $errP('TypeError', P_$Error), P_$RangeError = $errP('RangeError', P_$Error), P_$SyntaxError = $errP('SyntaxError', P_$Error), P_$ReferenceError = $errP('ReferenceError', P_$Error);"
     "const I_$Error = $errInit, I_$TypeError = $errInit, I_$RangeError = $errInit, I_$SyntaxError = $errInit, I_$ReferenceError = $errInit;"
     "const $EP = { Error: P_$Error, TypeError: P_$TypeError, RangeError: P_$RangeError, SyntaxError: P_$SyntaxError, ReferenceError: P_$ReferenceError };"
