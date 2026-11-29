@@ -1,0 +1,16 @@
+0 bad one|Error|true|false|true|false|false||{}
+1 coded|Error|true|false|false|true|false|code|{"code":7}
+2 odd|Odd|true|true|false|false|false|name|{"name":"Odd"}
+3 deep|Error|true|false|false|true|true|code|{"code":9}
+4 |Error|true|false|true|false|false||{}
+5 42|Error|true|false|true|false|false|level|{"level":2}
+Error/3: d 2:f
+second [ 'extra' ] true true Error
+Error: second
+made in ConMa Error true true 0
+made in ConMa! 1 [ 'n' ]
+330 10 bad 27
+4
+caught in ConMa 5 true true
+case20.con.js:75:22: Error: uncaught
+exit: 2
