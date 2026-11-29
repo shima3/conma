@@ -73,7 +73,9 @@
 
 ;; ── クラス（段階 H4a）──
 ;; 一番外の let C = class C [extends P] { ... }（class 宣言は、P_class_decl が、この形の let にする）で、C が一番外で 1 回だけ
-;; 宣言され、代入されず、プログラムの中に同じ名前のクラスがほかにないもの。親は、なしか、前に宣言した同じ形のクラス。
+;; 宣言され、代入されず、プログラムの中に同じ名前のクラスがほかにないもの。親は、なしか、前に宣言した同じ形のクラスか、組み込みの
+;; エラー（Error、TypeError、RangeError、SyntaxError、ReferenceError。一番外で宣言されず、代入されないもの。段階 H10）。組み込みの
+;; エラーの親の名前は "$Error" などにし、そのプロトタイプ P_$Error と作り方 I_$Error は、補助の JavaScript にある。
 ;; ホストでは、プロトタイプ P_C（親の P_ か null を親にする）を作り、static でないメソッドを P_C に置く（ホストに書けない
 ;; メソッドは、呼ぶと rt.Escape を投げる $nom）。ホストでは new しないので、コンストラクタとフィールドは書かない。
 ;; インスタンスは、ホストで $in が、クラスの記録の名前から P_C を探して、それをプロトタイプにしたオブジェクトにする。
@@ -139,12 +141,8 @@
   Kit_parse_get cls "parent" ,(parent)
   __is_null__ parent ,(base)
   __Ref_get__ classes ,(known)
-  __if_then_else__ base (,() __NULL__ "") (,()
-    Wx_t parent ,(pt)
-    __String_equal__ pt "id" ,(test__) __unless__ test__ return ,()
-    Kit_parse_get parent "name" ,(pn)
-    Hx_class_known known pn ,(test__) __unless__ test__ return ,()
-    __NULL__ pn) ,(parentName)
+  __if_then_else__ base (,() __NULL__ __TRUE__ "") (,() Hx_class_parent E known parent) ,(pok parentName)
+  __unless__ pok return ,()
   __Dict_new__ ,(cinfo)
   __Dict_put__ cinfo "name" name ,()
   __Dict_put__ cinfo "parent" parentName ,()
@@ -197,7 +195,10 @@
   __Dict_put__ ii "kind" "pseudo" ,()
   __LList_cons__ fname __NULL__ ,(cs)
   __if_then_else__ noCtor (,() __NULL__ cs) (,() __LList_cons__ cn cs) ,(cs)
-  __if_then_else__ base (,() __NULL__ cs) (,() Kit_code_cat3 parentName ":" "init" ,(pi) __LList_cons__ pi cs) ,(cs)
+  ;; 組み込みのエラーの親（"$Error" など）の作り方 I_$Error は、いつもホストにある
+  Kit_lex_in_words parentName "$Error $TypeError $RangeError $SyntaxError $ReferenceError" ,(errParent)
+  __or__ base errParent ,(noParentInit)
+  __if_then_else__ noParentInit (,() __NULL__ cs) (,() Kit_code_cat3 parentName ":" "init" ,(pi) __LList_cons__ pi cs) ,(cs)
   __Dict_put__ ii "callees" cs ,()
   __Dict_put__ ii "ok" __FALSE__ ,()
   __Dict_put__ H iname ii ,()
@@ -237,6 +238,27 @@
   Kit_parse_get m "kind" ,(kind)
   __String_equal__ kind "ctor" ,(test__) __if__ test__ (,() Kit_parse_get m "fn" ,(fn) return fn) ,()
   Hx_class_ctor rest)
+
+;; 親の節 parent：前に受け付けたクラスなら真とその名前、組み込みのエラーなら真と "$Error" など、ほかは偽
+(define Hx_class_parent ,(E known parent)
+  __Cont_get__ ,(return)
+  Wx_t parent ,(pt)
+  __String_equal__ pt "id" ,(test__) __unless__ test__ (,() return __FALSE__ "") ,()
+  Kit_parse_get parent "name" ,(pn)
+  Hx_class_known known pn ,(test__) __if__ test__ (,() return __TRUE__ pn) ,()
+  Hx_error_parent E pn ,(test__) __unless__ test__ (,() return __FALSE__ "") ,()
+  __String_concat__ "$" pn ,(n)
+  __NULL__ __TRUE__ n)
+
+;; 組み込みのエラーの名前で、一番外で宣言されず、代入されないか
+(define Hx_error_parent ,(E name)
+  __Cont_get__ ,(return)
+  Kit_lex_in_words name "Error TypeError RangeError SyntaxError ReferenceError" ,(test__) __unless__ test__ (,() return __FALSE__) ,()
+  __Dict_lookup_or__ E "assigned" __print_exit_error__ ,(assigned)
+  __Dict_lookup_or__ assigned name (,(k) __NULL__ __FALSE__) ,(test__) __if__ test__ (,() return __FALSE__) ,()
+  __Dict_lookup_or__ E "declared" __print_exit_error__ ,(declared)
+  __Dict_lookup_or__ declared name (,(k) __NULL__ __NULL__) ,(d)
+  __is_null__ d)
 
 (define Hx_class_known ,(known name)
   __Cont_get__ ,(return)
@@ -2053,16 +2075,28 @@
     "const $jsonP = (p, text, ...more) => { if (more.length === 0 && typeof text === 'string') { let v; try { v = $jsonIn(JSON.parse(text)); } catch (e) { v = $noJson; } if (v !== $noJson) return v; } return $slow(p, 'jsonp', text); };"
     ;; typeof と、組み込みのエラーの instanceof（段階 H5e）
     "const $typeof = (x, p) => x === null ? 'object' : x instanceof $Opaque ? $slow(p, 'typeof', x) : typeof x;"
-    "const $instofE = (x, name, p) => x instanceof $Opaque ? $slow(p, 'instofg', x, name) : false;"
+    "const $instofE = (x, name, p) => x instanceof $Opaque ? $slow(p, 'instofg', x, name) : typeof x === 'object' && x !== null && !Array.isArray(x) && Object.prototype.isPrototypeOf.call($EP[name], x);"
     "const $plain = () => { const o = Object.create(null); o[$K] = true; return o; };"
     "const $own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);"
     "const $nom = function () { $no(); };"
+    ;; 組み込みのエラーのプロトタイプ（段階 H10）：それを継ぐホストのクラスの親。$E は名前（conjs_class.se の "errname"）。name は、
+    ;; ConMa でもメソッドの表から見つかる（インスタンスの自分のプロパティでない）。toString は VM で。エラーのインスタンスは、message を
+    ;; 列挙しない自分のプロパティに持つ（ConMa の Conjs_error_init も、名前の一覧に入れない）
+    "const $E = Symbol('error');"
+    "const $errP = (name, parent) => { const P = Object.create(parent); P[$K] = true; P[$E] = name; P.name = name; P.toString = $nom; $protos.add(P); return P; };"
+    "const $msg = (o, m) => { Object.defineProperty(o, 'message', { value: m, writable: true, enumerable: false, configurable: true }); };"
+    "const $errInit = (o, a) => { const m = a[0]; $msg(o, m === undefined ? '' : m === null ? 'null' : $S(m, null)); return null; };"
+    "const P_$Error = $errP('Error', null), P_$TypeError = $errP('TypeError', P_$Error), P_$RangeError = $errP('RangeError', P_$Error), P_$SyntaxError = $errP('SyntaxError', P_$Error), P_$ReferenceError = $errP('ReferenceError', P_$Error);"
+    "const I_$Error = $errInit, I_$TypeError = $errInit, I_$RangeError = $errInit, I_$SyntaxError = $errInit, I_$ReferenceError = $errInit;"
+    "const $EP = { Error: P_$Error, TypeError: P_$TypeError, RangeError: P_$RangeError, SyntaxError: P_$SyntaxError, ReferenceError: P_$ReferenceError };"
+    ;; 写しを比べるための、オブジェクトの中身（エラーなら、列挙しない message も）
+    "const $ents = (o) => { const e = Object.entries(o); if ($E in o && $own(o, 'message')) e.push(['message', o.message]); return e; };"
     "const $o = (kv) => { const o = $plain(); for (let i = 0; i < kv.length; i += 2) { if ($int(kv[i])) $no(); o[kv[i]] = kv[i + 1]; } return o; };"
     "const $S = (x, p) => typeof x === 'string' ? x : typeof x === 'boolean' ? String(x) : x === undefined ? 'undefined' : typeof x === 'number' && Number.isInteger(x) && !Object.is(x, -0) && Math.abs(x) < 1e21 ? String(x) : $slow(p, 'str', x);"
     "const $len = (s, p) => { if (Array.isArray(s)) return s.length; if (typeof s !== 'string') return $slow(p, 'get', s, 'length'); let n = 0; for (const c of s) n++; return n; };"
     ;; メンバーを読む：自分のプロパティか undefined（メソッドを値として読むのは、this を結ぶ ConJS と違うので VM）
-    "const $getn = (o, k, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) { if (Object.hasOwn(o, k)) return o[k]; if (!(k in o)) return undefined; } return $get(o, k, p); };"
-    "const $get = (o, k, p) => { if ($isObj(o) && typeof k === 'string') { if ($own(o, k)) return o[k]; if (!(k in o)) return undefined; } else if (Array.isArray(o) && Number.isInteger(k) && k >= 0) return k < o.length ? o[k] : undefined; else if (typeof o === 'string' && Number.isInteger(k) && k >= 0 && $isAscii(o)) return k < o.length ? o[k] : undefined; return $slow(p, 'get', o, k); };"
+    "const $getn = (o, k, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) { if (Object.hasOwn(o, k)) return o[k]; if (!(k in o)) return undefined; if ($E in o && typeof o[k] === 'string') return o[k]; } return $get(o, k, p); };"
+    "const $get = (o, k, p) => { if ($isObj(o) && typeof k === 'string') { if ($own(o, k)) return o[k]; if (!(k in o)) return undefined; if ($E in o && typeof o[k] === 'string') return o[k]; } else if (Array.isArray(o) && Number.isInteger(k) && k >= 0) return k < o.length ? o[k] : undefined; else if (typeof o === 'string' && Number.isInteger(k) && k >= 0 && $isAscii(o)) return k < o.length ? o[k] : undefined; return $slow(p, 'get', o, k); };"
     "const $idx = $get;"
     ;; メンバーに書く
     "const $putn = (o, k, v, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) { o[k] = v; return v; } return $put(o, k, v, p); };"
@@ -2146,7 +2180,7 @@
     "let $memo = new Map(), $back = new Map();"
     "const $newId = () => { $ids.value = $ids.value + 1; return $ids.value; };"
     "const $fromArray = (v, a) => { $cp++; a.length = 0; const n = v.length.value; for (let i = 0; i < n; i++) { const k = String(i); if (!(k in v.items)) $no(); a.push($in(v.items[k])); } };"
-    "const $fromObject = (v, o) => { $cp++; for (const k of Object.keys(o)) delete o[k]; const names = (v.keys.value || []).slice().reverse(); if (names.length !== Object.keys(v.props).length) $no(); for (const k of names) { if ($int(k) || !(k in v.props)) $no(); o[k] = $in(v.props[k]); } };"
+    "const $fromObject = (v, o) => { $cp++; for (const k of Object.keys(o)) delete o[k]; const names = (v.keys.value || []).slice().reverse(); const err = 'error' in v && $E in o; if (err && !('message' in v.props)) $no(); if (names.length !== Object.keys(v.props).length - (err ? 1 : 0)) $no(); for (const k of names) { if ($int(k) || !(k in v.props)) $no(); o[k] = $in(v.props[k]); } if (err) $msg(o, $in(v.props.message)); };"
     "const $in = (v) => {"
     "  if (v === null || v === undefined || typeof v !== 'object') return v;"
     "  if (v instanceof rt.VmRef) { if ($nullRef === null) $nullRef = v; return null; }"
@@ -2158,12 +2192,12 @@
     "  const proto = v.t !== 'object' ? undefined : !('cls' in v) ? null : $classes.get(v.cls.name);"
     "  if (proto !== undefined && !(proto !== null && 'builtin' in v.cls)) {"
     "    const o = proto === null ? $plain() : Object.create(proto); $memo.set(v, o); $fromObject(v, o);"
-    "    $back.set(o, { m: v, snap: Object.entries(o) }); return o;"
+    "    $back.set(o, { m: v, snap: $ents(o) }); return o;"
     "  }"
     "  const op = new $Opaque(v); $memo.set(v, op); return op;"
     "};"
     "const $fillArray = (m, a) => { $cp++; for (const k of Object.keys(m.items)) delete m.items[k]; for (let i = 0; i < a.length; i++) { if (!(i in a)) $no(); m.items[String(i)] = $outv(a[i]); } m.length.value = a.length; };"
-    "const $fillObject = (m, o) => { $cp++; const names = Object.keys(o); for (const k of Object.keys(m.props)) delete m.props[k]; for (const k of names) { if ($int(k)) $no(); m.props[k] = $outv(o[k]); } m.keys.value = names.slice().reverse(); };"
+    "const $fillObject = (m, o) => { $cp++; const names = Object.keys(o); for (const k of Object.keys(m.props)) delete m.props[k]; for (const k of names) { if ($int(k)) $no(); m.props[k] = $outv(o[k]); } m.keys.value = names.slice().reverse(); if ('error' in m) { if (!$own(o, 'message')) $no(); m.props.message = $outv(o.message); } };"
     "const $outv = (x) => {"
     "  if (x === undefined) return undefined;"
     "  if (x === null) { if ($nullRef === null) $nullRef = rt.ref(undefined); return $nullRef; }"
@@ -2174,15 +2208,15 @@
     "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $fillArray(m, x); return m; }"
     "  if ($isObj(x)) {"
     "    const pr = Object.getPrototypeOf(x);"
-    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); $back.set(x, { m, snap: null }); $fillObject(m, x); return m; }"
+    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); if ($E in x) m.error = true; $back.set(x, { m, snap: null }); $fillObject(m, x); return m; }"
     "    const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]) }); $back.set(x, { m, snap: null }); $fillObject(m, x); return m;"
     "  }"
     "  return $no();"
     "};"
     ;; ホストの配列とオブジェクトのうち、変わったものを写しに書く（後で比べるために、今の中身を覚える）
-    "const $sync = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { if (b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i])) $fillArray(b.m, x); b.snap = x.slice(); } else { const now = Object.entries(x); if (b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1])) $fillObject(b.m, x); b.snap = Object.entries(x); } } };"
+    "const $sync = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { if (b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i])) $fillArray(b.m, x); b.snap = x.slice(); } else { const now = $ents(x); if (b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1])) $fillObject(b.m, x); b.snap = $ents(x); } } };"
     ;; 写しを、ホストの配列とオブジェクトに読み直す（VM が変えたもの）
-    "const $refresh = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = Object.entries(x); } } };"
+    "const $refresh = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } } };"
     ;; VM に op を頼む（Conjs_hostfn_vm）：ためた console.log の行を先に出させ、値を写しにして渡し、変わったものを読み直す。
     ;; 呼び返し（call、callm）の後は、やり直せない（$committed）。VM で投げられた例外は、$Thrown にして投げる
     ;; 一番外の文（段階 H6c）：$gio は、文の関数が置く { get: 書いた一番外の変数の値の配列, set: 使う一番外の変数に新しい値を
@@ -2259,7 +2293,7 @@
     "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
     "  try {"
     "    let r, thrown = null;"
-    "    try { const s = body(); if (!s.done) return s.value; r = s.value; $htLeft(); } catch (e) { $htLeft(); if (e instanceof $Ret) r = e.v; else { if (!(e instanceof $Thrown) || !$committed) throw e; thrown = e; } }"
+    "    try { const s = body(); if (!s.done) return s.value; r = s.value; $htLeft(); } catch (e) { $htLeft(); if (e instanceof $Ret) r = e.v; else { if (!(e instanceof $Thrown)) throw e; thrown = e; } }"
     "    if (thrown !== null) { const tv = $outv(thrown.v); $sync(); return { thrown: tv, tpos: thrown.vm || thrown.p === null ? null : $P[thrown.p], out: $out, cost: [$ops, $cp, $cr] }; }"
     "    const v = $outv(r); $sync(); return { v: v, out: $out, cost: [$ops, $cp, $cr] };"
     "  } catch (e) {"

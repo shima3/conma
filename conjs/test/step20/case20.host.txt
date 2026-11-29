@@ -1,0 +1,8 @@
+conjs: host: $s1
+conjs: host: $s2
+conjs: host: change
+conjs: host: check
+conjs: host: edit
+conjs: host: fail
+conjs: host: methods
+conjs: host: read

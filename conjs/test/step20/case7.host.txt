@@ -4,4 +4,6 @@ conjs: host: count
 conjs: host: logged
 conjs: host: mapAll
 conjs: host: mutateIn
+conjs: host: thrower
 conjs: host: uncaughtCallback
+conjs: host: viaOpaque
