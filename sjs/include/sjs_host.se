@@ -1895,6 +1895,8 @@
           __Dict_lookup_or__ cx "closure" (,(k) __NULL__ __FALSE__) ,(inClosure)
           __if__ inClosure (,() Hx_fail cx) ,()
           __String_equal__ ac "" ,(noArgs) __if__ noArgs (,() Hx_fail cx) ,()
+          ;; spawn する関数は、待つホストの関数にする（呼び返しの後に、処理を VM に渡せるように。$htGive）
+          Hx_wait cx ,()
           Hx_pos cx e ,(p)
           Kit_code_cat5 "$spawnH(" ac ", " p ")" ,(c)
           return c) ,()
@@ -2187,9 +2189,26 @@
     ;; 入れる関数 }。VM へ渡るたびに、書いた変数を VM に送り（ConMa が代入する）、戻ったら、使う変数を読み直す（その間にほかの処理や
     ;; ConMa の関数が変えたもの）
     "let $gio = null;"
-    "let $hts = [], $htq = null;"
+    "let $hts = [], $htq = null, $st = null;"
     "const $htStop = () => { $hts = []; const m = 'a task made on the host could not keep its place'; throw $committed ? new $Fatal(m) : new rt.Escape(m); };"
-    "const $htCross = () => { if ($hts.length > 0) $htStop(); };"
+    ;; VM へ渡るときに動いていない $HT があれば、VM に渡す（$htGive）か、渡せなければ止める
+    "const $htCross = () => { if ($hts.length > 0 && !$htGive()) $htStop(); };"
+    ;; 動いていない $HT を、入れた順に VM の処理にする（演算 spawn_host。docs/dev/CONJS-HOST-PLAN.md の 37 節、To do の 1）。VM の処理の
+    ;; 本体は、待つホストの関数のジェネレータに ['run', k] を送り、$runG が、セッションの中で k 番目を動かす（$htRun）。渡せるのは、
+    ;; やり直せなくなった後（前なら、ConMa 版をやり直すほうが簡単）の、待つホストの関数（$runG。セッションが残る）で、一番外の文でない
+    ;; もの（文の変数は、文が終わった後に読み直せない）。ConMa の側がジェネレータを持たない（null を返す）ときも渡せない
+    "const $htGive = () => {"
+    "  if (!$committed || $st === null || !$st.gen || $gio !== null) return false;"
+    "  const hs = $hts; $hts = [];"
+    "  for (let j = 0; j < hs.length; j++) {"
+    "    const h = hs[j], k = $st.handed.length; $st.handed.push(h); $cr++;"
+    "    const r = rt.callVm($tramp, [], null, 'spawn_host', [k], null);"
+    "    const v = r[0] === 'ok' ? $in(r[1]) : null;"
+    "    if (v === null || v === undefined) { $st.handed.pop(); if (j === 0) { $hts = hs; return false; } throw new $Fatal('spawn_host'); }"
+    "    h.s = 3; h.vmt = v;"
+    "  }"
+    "  return true;"
+    "};"
     "const $htLeft = $htCross;"
     "const $spawnH = (f, p) => { if (typeof f !== 'function') $no(); const t = new $HT(f, p); ($htq !== null ? $htq : $hts).push(t); return t; };"
     ;; 値の配列を、もう 1 つの配列に包んで送る（書いた変数がないとき、空の配列は VM で null になり、「文でない」と区別できないので）
@@ -2217,11 +2236,11 @@
     "const $runm = (P, k) => (ids, tramp, ...rest) => { const r = $withClasses ? rest.slice(1) : rest; const self = r[0], args = r.slice(1); return $enter(ids, tramp, $withClasses ? rest[0] : null, () => { const o = $in(self); if (!$isObj(o) || !(k in o)) $no(); return P[k].call(o, ...args.map($in)); }); };"
     ;; 呼び返しの中から、またホストの関数が呼ばれることがあり、待つホストの関数（ジェネレータ）は、待つ間に、ほかの処理がホストの
     ;; 関数を呼ぶので、状態は呼び出しごとに st に持ち、動かす間だけ大域の変数に置く（$go）
-    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null, hts: [] });"
+    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null, hts: [], gen: false, handed: [], ran: 0 });"
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
-    "  const savedq = $htq; $htq = null;"
+    "  const savedq = $htq, savedSt = $st; $htq = null; $st = st;"
     "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
     "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
     "  try {"
@@ -2235,22 +2254,39 @@
     "  } finally {"
     "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio, hts: $hts });"
     "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = saved;"
-    "    $htq = savedq;"
+    "    $htq = savedq; $st = savedSt;"
     "  }"
     "};"
     "const $enter = (ids, tramp, cls, body) => $go($fresh(ids, tramp, cls), () => ({ done: true, value: body() }));"
     ;; 待つホストの関数の入口（段階 H4c の B3）：f のイテレータを動かし、待つ所（$Yq）で、頼み [位置, op, 引数, 行] を yield する
     ;; （配列は、セッションの表に節を作らずに渡る。オブジェクトにすると、yield のたびに表が育ち、渡すたびに表のすべてを比べる）。Conjs_hostfn が VProc で頼みを動かし（待ってよい）、("ok" 値) か ("threw" 例外) で __JS_fn_resume__ する
+    ;; VM に渡した $HT（$htGive）の処理は、['run', k] を送ってくる：k 番目を動かし、答え [位置, 'host_ran', 結果, 行, null] を yield
+    ;; して、本体の頼みの答えを待ち続ける。本体が終わっても、まだ動いていない処理があれば、ジェネレータを残す（値は、頼み 'host_done' で
+    ;; 渡し、最後の処理の答えを、ジェネレータの戻り値にする）
     "const $runG = (f) => function* (ids, tramp, ...rest) {"
     "  const args = $withClasses ? rest.slice(1) : rest;"
-    "  const st = $fresh(ids, tramp, $withClasses ? rest[0] : null);"
-    "  let it = null, msg;"
+    "  const st = $fresh(ids, tramp, $withClasses ? rest[0] : null); st.gen = true;"
+    "  let it = null, msg, done = false;"
     "  for (;;) {"
-    "    const r = $go(st, () => { if (it === null) it = f(...args.map($in)); return it.next(msg); });"
-    "    if (!Array.isArray(r)) return r;"
+    "    let r;"
+    "    if (Array.isArray(msg) && msg[0] === 'run') { r = $htRun(st, msg[1]); if (done && st.ran === st.handed.length) return r; }"
+    "    else {"
+    "      r = $go(st, () => { if (it === null) it = f(...args.map($in)); return it.next(msg); });"
+    "      if (!Array.isArray(r)) { if (st.ran === st.handed.length) return r; done = true; st.out = []; r = [null, 'host_done', [r], [], null]; }"
+    "    }"
     "    msg = yield r;"
     "  }"
     "};"
+    ;; VM に渡した k 番目の $HT を、セッション st で動かす：VM が変えたものを読み直し、関数を呼び、それが spawn した処理も VM に渡す。
+    ;; 結果は ['ok', 値] か ['threw', 例外, 位置]。$Thrown でない例外は、$go が止める答え（{ fatal }）にする
+    "const $htRun = (st, k) => $go(st, () => {"
+    "  $refresh(); const h = st.handed[k]; st.ran++;"
+    "  let res;"
+    "  try { h.v = h.f(); h.s = 1; res = ['ok', $outv(h.v)]; }"
+    "  catch (e) { if (!(e instanceof $Thrown)) throw e; h.s = 2; h.v = e; res = ['threw', $outv(e.v), e.vm || e.p === null || e.p === undefined ? null : $P[e.p]]; }"
+    "  $htCross(); $sync(); const lines = $out; $out = [];"
+    "  return { done: false, value: [h.p === null || h.p === undefined ? null : $P[h.p], 'host_ran', res, lines, null] };"
+    "});"
     ;; VM への頼み：ホストの変更を写しに書き、ためた行と渡す。頼んだ後は、やり直せない（ほかの処理が、ホストの変更を見る）
     "const $Yq = (p, op, ...args) => {"
     "  $cr++; $sync(); const margs = args.map((x, i) => x instanceof $Opaque ? x.m : Array.isArray(x) && i === args.length - 1 && (op === 'call' || op === 'callm' || op === 'callg') ? x.map($outv) : $outv(x));"
@@ -2272,7 +2308,7 @@
     "  if (!(t instanceof $HT)) return yield* $W(p, 'callg', 'join', [t]);"
     "  if (t.s === 0) {"
     "    const q = $hts; $hts = [];"
-    "    if (!$idle()) { $hts = q; $htStop(); }"
+    "    if (!$idle()) { $hts = q; $htCross(); return yield* $W(p, 'callg', 'join', [t.vmt]); }"
     "    const cr0 = $cr;"
     "    let i = 0, until = -1;"
     "    $htq = q;"
@@ -2295,7 +2331,7 @@
     ;; 動き終わった $HT を VM に渡す：値で終わったものは、その値で終わった VM の処理を作る（task_done。M4 のレビュー、3）。例外で終わった
     ;; ものは task_failed の処理。動いていないものは、順を保てない
     "const $htOut = (h) => {"
-    "  if (h.s === 0) $htStop();"
+    "  if (h.s === 0) $htCross();"
     "  if (h.vmt === null) { $cr++; const r = rt.callVm($tramp, [], null, 'task_done', [$outv(h.v)], null); if (r[0] !== 'ok') throw new $Fatal('task_done'); h.vmt = $in(r[1]); }"
     "  return h.vmt.m;"
     "};"

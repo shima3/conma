@@ -1,0 +1,17 @@
+sum 30
+joined 1
+between
+behind
+waitsAfter 1
+vm task
+host task
+afterCallBack 2
+made 3
+after makes
+task 3
+joined 6
+caught boom
+throws 1
+4 5 1,2,10,3,99
+shares 5 1,2,10,3,99
+exit: 0
