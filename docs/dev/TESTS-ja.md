@@ -104,6 +104,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * sjs/include/sjs_host.se：`Hx_class_parent`、`Hx_error_parent`（親の名前を `$Error` などにする）。補助の JavaScript に `P_$Error` など、`I_$Error` など、`$errP`、`$errInit`、`$msg`、`$EP`、`$ents`。`$get`、`$getn`、`$instofE`、`$fromObject`、`$fillObject`、`$outv`、`$sync`、`$refresh` が、エラーの `message`（列挙しない）を扱う。外へ出る例外は、VM へ渡る前でも、逃げずにホストから投げる（`$go`）。
 * conjs/test/step20 の case20（新しい）。case6 と case7 の host.txt に、ホストから例外を投げるようになった関数（`mutateThenThrow`、`thrower`、`viaOpaque`）。conjs/README.md と README-ja.md の bench.html の行。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。conjs/bench/exceptions と、例外を投げる小さい関数（e6big）を alpha 71c1bab と交互に 3 回（38 節の Measured）。
+* M4 が流したもの（a721fe2、指摘なし）：同じ 4 つと、試しのプログラム s1〜s4、r4〜r6、r8 を ConMa 版と比べ、すべて同じ出力だった。exceptions（1200000）は、alpha 6625ce9 の 27.96 秒に対して 0.73〜0.75 秒（Node.js 0.60 秒）。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
 
 ### m1/host-tasks（shima3/conma#104）
