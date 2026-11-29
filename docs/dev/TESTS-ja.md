@@ -103,4 +103,5 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 種類：機能（段階 H9b。ホストが VM の列が空いているかを尋ねる `tasks_idle` の答えを、VM に入っていない間は使い回す。docs/dev/CONJS-HOST-PLAN.md の 39 節）。
 * sjs/include/sjs_host.se：`$ep`（ホストに入るたびと、VM を呼んで戻るたびに増える）、`$idleEp`、`$callVm`（すべての `rt.callVm` を包む）。`$go` が `$ep` を増やし、`$idle` は、前に真と答えたときから `$ep` が変わっていなければ尋ねない。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。H9 の試しのプログラム（q104〜q106）を `CONMA_NO_HOSTJS=1` と比べた（39 節の Checked）。conjs/bench/tasks と exceptions を alpha 9aabbd1 と交互に 3 回（39 節の Measured）。
+* M4 が流したもの（ebe0730、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10）と、答えを使い回した後に列が変わる形を狙った k1〜k7 を ConMa 版と比べ、違うのは 37 節の n11 だけだった。tasks（60000）は、alpha 9aabbd1 の 1.75 秒に対して 0.63 秒（M4 の worktree には Rust VM がなく、変換を wasm 版で行うので、起動が長い）。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
