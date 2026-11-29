@@ -321,6 +321,30 @@
   __String_equal__ op "iter_more" ,(test__) __if__ test__ (,() Sjs_iter_more a ,(v) return v) ,()
   __String_equal__ op "iter_take" ,(test__) __if__ test__ (,() Sjs_iter_take a ,(v) return v) ,()
   __String_equal__ op "iter_close" ,(test__) __if__ test__ (,() Sjs_iter_close a ,() return __NULL__) ,()
+  ;; ホストの処理（試しの版。sjs_host.se の $HT）：tasks_idle は、動かせる処理が列にないか（このとき、ホストが $HT を順に動かしても、
+  ;; 列の順と同じ）。task_failed は、ホストで例外 a（位置 b）で終わった処理を、終わった処理として置き、join されなければ、プログラムの
+  ;; 終わりに出す（Kit_sched_finish と同じ）
+  __String_equal__ op "tasks_idle" ,(test__) __if__ test__
+    (,()
+      Kit_sched_state ,(S)
+      Kit_sched_get S "in" ,(i) Kit_sched_get S "out" ,(o)
+      __is_null__ i ,(ni) __is_null__ o ,(no)
+      __and__ ni no ,(v) return v) ,()
+  __String_equal__ op "task_failed" ,(test__) __if__ test__
+    (,()
+      Kit_sched_state ,(S)
+      Kit_sched_new_task S ,(st)
+      __LList_cons__ b __NULL__ ,(payload) __LList_cons__ a payload ,(payload)
+      Kit_sched_set st "ok" __FALSE__ ,()
+      Kit_sched_set st "payload" payload ,()
+      Kit_sched_set st "state" "done" ,()
+      Kit_sched_get S "failed" ,(l) __LList_cons__ st l ,(l) Kit_sched_set S "failed" l ,()
+      Sjs_new_id G ,(id)
+      __Dict_new__ ,(t)
+      __Dict_put__ t "t" "task" ,()
+      __Dict_put__ t "id" id ,()
+      __Dict_put__ t "sched" st ,()
+      return t) ,()
   ;; yield* の値（ジェネレータの戻り値。ほかは undefined。段階 H8）
   __String_equal__ op "iter_ret" ,(test__) __if__ test__
     (,() __Dict_lookup_or__ a "ret" (,(k) return __NULL__) ,(ret) __Ref_get__ ret ,(v) return v) ,()

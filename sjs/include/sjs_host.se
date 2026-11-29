@@ -1887,13 +1887,26 @@
   __is_null__ info ,(test__) __if__ test__
     (,()
       ;; 待つ組み込みの関数（段階 H4c の B3）：VProc で呼ぶ（$Yq が yield で頼み、$Yr が答えを受け取る）
+      ;; spawn(f)（ホストの処理。試しの版）：VM に頼まず、$HT を返す。関数式の中では使わない（処理の中の spawn は、列の順を変える）
+      __String_equal__ nm "spawn" ,(isSpawn)
+      Hx_builtin cx callee nm ,(spawnB)
+      __and__ isSpawn spawnB ,(test__) __if__ test__
+        (,()
+          __Dict_lookup_or__ cx "closure" (,(k) __NULL__ __FALSE__) ,(inClosure)
+          __if__ inClosure (,() Hx_fail cx) ,()
+          __String_equal__ ac "" ,(noArgs) __if__ noArgs (,() Hx_fail cx) ,()
+          Hx_pos cx e ,(p)
+          Kit_code_cat5 "$spawnH(" ac ", " p ")" ,(c)
+          return c) ,()
       Kit_lex_in_words nm "sleep join nextEvent" ,(waitFn)
       Hx_builtin cx callee nm ,(isBuiltin)
       __and__ waitFn isBuiltin ,(test__) __unless__ test__ (,() Hx_fail cx) ,()
       Hx_wait cx ,()
       Sjs_json_string nm ,(nq)
       Hx_pos cx e ,(p)
-      Kit_code_cat5 "$Yr(yield $Yq(" p ", 'callg', " nq ", [" ,(c)
+      __String_equal__ nm "join" ,(isJoin)
+      __if__ isJoin (,() Kit_code_cat5 "(yield* $joinG(" p ", " ac "))" ,(c) return c) ,()
+      Kit_code_cat5 "(yield* $W(" p ", 'callg', " nq ", [" ,(c)
       Kit_code_cat3 c ac "]))" ,(c)
       return c) ,()
   __Dict_lookup_or__ cx "callees" __print_exit_error__ ,(callees)
@@ -2017,6 +2030,11 @@
     "class $Give { constructor(v, p) { this.v = v; this.p = p; } }"
     "class $Ret { constructor(v) { this.v = v; } }"
     "class $HG { constructor(it) { this.it = it; this.msg = undefined; this.done = false; } }"
+    ;; ホストの処理（試しの版）：ホストの関数の中の spawn(f) は、VM に頼まず、f と状態（s：0 まだ、1 値、2 例外）を持つ $HT を返し、
+    ;; セッションの $hts に入れる。まだ動かない（ConJS では、ほかの処理は、呼んだ側が待つ所でだけ動く）。動かすのは、まだ動いていない
+    ;; $HT の join（$joinG）で、VM に動かせる処理がないとき：$hts を入れた順に、終わるまで呼ぶ（VM の列の順と同じ）。ほかの所で VM へ渡る
+    ;; とき（頼み、呼び返し、返す値）に動いていない $HT があれば、順を保てないので、渡る前なら ConMa 版をやり直し、後なら止める
+    "class $HT { constructor(f, p) { this.f = f; this.p = p; this.s = 0; this.v = undefined; this.vmt = null; } }"
     "let $clsR = null;"
     "const $new = (name, I, a) => { const o = Object.create($classes.get(name)); const r = I(o, a); return (typeof r === 'object' && r !== null) || typeof r === 'function' ? r : o; };"
     "const $instof = (x, P, name, p) => { if (x instanceof $Opaque) return $slow(p, 'instof', x, name); return typeof x === 'object' && x !== null && !Array.isArray(x) && Object.prototype.isPrototypeOf.call(P, x); };"
@@ -2062,7 +2080,7 @@
     ;; ホストのジェネレータを、ふつうのホストの関数の中で回す（段階 H8）：本体の $Give の値を出し、ほかの頼み（VM の関数の呼び出しなど）
     ;; は、その場で VM に頼む（入れ子の実行。待てば止める。待つジェネレータ関数を呼ぶ関数は、ジェネレータとして書くので、ここには
     ;; 来ない）。途中で抜ければ return で閉じる（finally の頼みも動かし、そこの yield で止まる。ConMa 版の Sjs_iter_close と同じ）
-    "const $vmReq = (q) => { $cr++; try { return rt.callVm($tramp, q[3], q[0], q[1], q[2], q[4]); } catch (e) { if (e instanceof rt.Escape) throw new $Fatal(`a call back could not finish: ${e.message}`); throw e; } };"
+    "const $vmReq = (q) => { $htCross(); $cr++; try { return rt.callVm($tramp, q[3], q[0], q[1], q[2], q[4]); } catch (e) { if (e instanceof rt.Escape) throw new $Fatal(`a call back could not finish: ${e.message}`); throw e; } };"
     "const $hgNext = (h) => { for (;;) { const s = h.it.next(h.msg); h.msg = undefined; if (s.done) { h.done = true; return { value: undefined, done: true }; } if (s.value instanceof $Give) return { value: s.value.v, done: false }; h.msg = $vmReq(s.value); } };"
     "const $hgClose = (h) => { if (h.done) return; h.done = true; let s = h.it.return(undefined); while (!s.done && !(s.value instanceof $Give)) s = h.it.next($vmReq(s.value)); };"
     "const $hgIter = (h) => ({ [Symbol.iterator]() { return this; }, next() { return h.done ? { value: undefined, done: true } : $hgNext(h); }, return() { $hgClose(h); return { value: undefined, done: true }; } });"
@@ -2072,7 +2090,7 @@
     "const $math = (name, p, ...a) => { for (const x of a) if (typeof x !== 'number') return $slow(p, 'math', name, a); return Math[name](...a); };"
     "const $M_floor = (x, p) => typeof x === 'number' ? Math.floor(x) : $slow(p, 'math', 'floor', [x]), $M_ceil = (x, p) => typeof x === 'number' ? Math.ceil(x) : $slow(p, 'math', 'ceil', [x]), $M_round = (x, p) => typeof x === 'number' ? Math.round(x) : $slow(p, 'math', 'round', [x]), $M_trunc = (x, p) => typeof x === 'number' ? Math.trunc(x) : $slow(p, 'math', 'trunc', [x]);"
     "const $M_abs = (x, p) => typeof x === 'number' ? Math.abs(x) : $slow(p, 'math', 'abs', [x]), $M_sqrt = (x, p) => typeof x === 'number' ? Math.sqrt(x) : $slow(p, 'math', 'sqrt', [x]), $M_sign = (x, p) => typeof x === 'number' ? Math.sign(x) : $slow(p, 'math', 'sign', [x]);"
-    "const $text = (x, p) => x === null ? 'null' : typeof x === 'string' ? x : $committed ? $vm('console', p, x) : $S(x, p);"
+    "const $text = (x, p) => x === null ? 'null' : x instanceof $HT ? '[Task]' : typeof x === 'string' ? x : $committed ? $vm('console', p, x) : $S(x, p);"
     "let $out = [];"
     ;; 行を作ってから足す（$text が VM に頼むと、$vm がためた行を渡して $out を新しくするので、先に $out を読むと、渡した後の古い
     ;; 配列に足してしまう）
@@ -2168,11 +2186,16 @@
     ;; 入れる関数 }。VM へ渡るたびに、書いた変数を VM に送り（ConMa が代入する）、戻ったら、使う変数を読み直す（その間にほかの処理や
     ;; ConMa の関数が変えたもの）
     "let $gio = null;"
+    "let $hts = [];"
+    "const $htStop = () => { $hts = []; const m = 'a task made on the host could not keep its place'; throw $committed ? new $Fatal(m) : new rt.Escape(m); };"
+    "const $htCross = () => { if ($hts.length > 0) $htStop(); };"
+    "const $htLeft = $htCross;"
+    "const $spawnH = (f, p) => { if (typeof f !== 'function') $no(); const t = new $HT(f, p); $hts.push(t); return t; };"
     ;; 値の配列を、もう 1 つの配列に包んで送る（書いた変数がないとき、空の配列は VM で null になり、「文でない」と区別できないので）
     "const $gout = () => $gio === null ? null : [$gio.get().map($outv)];"
     "const $gin = (r) => { if ($gio !== null && r.length > 2) $gio.set(r[2].map($in)); };"
     "const $vm = (op, p, ...args) => {"
-    "  $cr++; const calls = op === 'call' || op === 'callm' || op === 'new' || op.startsWith('iter_');"
+    "  $htCross(); $cr++; const calls = op === 'call' || op === 'callm' || op === 'new' || op.startsWith('iter_') || op.startsWith('task_');"
     "  if (!calls && !$committed) $no();"
     "  $sync(); const margs = args.map((x, i) => x instanceof $Opaque ? x.m : Array.isArray(x) && (op === 'call' || op === 'callm' || op === 'method' || op === 'math' || op === 'new') && i === args.length - 1 ? x.map($outv) : $outv(x));"
     "  const lines = $out; $out = [];"
@@ -2193,23 +2216,23 @@
     "const $runm = (P, k) => (ids, tramp, ...rest) => { const r = $withClasses ? rest.slice(1) : rest; const self = r[0], args = r.slice(1); return $enter(ids, tramp, $withClasses ? rest[0] : null, () => { const o = $in(self); if (!$isObj(o) || !(k in o)) $no(); return P[k].call(o, ...args.map($in)); }); };"
     ;; 呼び返しの中から、またホストの関数が呼ばれることがあり、待つホストの関数（ジェネレータ）は、待つ間に、ほかの処理がホストの
     ;; 関数を呼ぶので、状態は呼び出しごとに st に持ち、動かす間だけ大域の変数に置く（$go）
-    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null });"
+    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null, hts: [] });"
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
-    "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio];"
-    "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio];"
+    "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
+    "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
     "  try {"
     "    let r, thrown = null;"
-    "    try { const s = body(); if (!s.done) return s.value; r = s.value; } catch (e) { if (e instanceof $Ret) r = e.v; else { if (!(e instanceof $Thrown) || !$committed) throw e; thrown = e; } }"
+    "    try { const s = body(); if (!s.done) return s.value; r = s.value; $htLeft(); } catch (e) { $htLeft(); if (e instanceof $Ret) r = e.v; else { if (!(e instanceof $Thrown) || !$committed) throw e; thrown = e; } }"
     "    if (thrown !== null) { const tv = $outv(thrown.v); $sync(); return { thrown: tv, tpos: thrown.vm || thrown.p === null ? null : $P[thrown.p], out: $out, cost: [$ops, $cp, $cr] }; }"
     "    const v = $outv(r); $sync(); return { v: v, out: $out, cost: [$ops, $cp, $cr] };"
     "  } catch (e) {"
     "    if ($committed || e instanceof $Fatal) return { fatal: String(e && e.message || e), after: $committed || 'calling back', out: $out };"
     "    throw e instanceof rt.Escape ? e : new rt.Escape(String(e && e.message || e));"
     "  } finally {"
-    "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio });"
-    "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio] = saved;"
+    "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio, hts: $hts });"
+    "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = saved;"
     "  }"
     "};"
     "const $enter = (ids, tramp, cls, body) => $go($fresh(ids, tramp, cls), () => ({ done: true, value: body() }));"
@@ -2233,12 +2256,31 @@
     "};"
     ;; 頼みの答え：VM の変更を読み直し、値を返すか、VM の例外を投げる
     "const $Yr = (r) => { $refresh(); $gin(r); const v = $in(r[1]); if (r[0] === 'threw') throw new $Thrown(v, null, true); return v; };"
+    ;; 待つ頼み：動いていない $HT があれば、順を保てない
+    "const $W = function* (p, op, ...a) { $htCross(); return $Yr(yield $Yq(p, op, ...a)); };"
+    ;; join：$HT でなければ VM の join。動いていない $HT なら、VM に動かせる処理がないことを確かめ（tasks_idle。何も変えないので、やり直せる
+    ;; ままにする）、$hts を順に動かす。例外で終わった $HT は、VM に終わった処理として置き（task_failed。join されなければ、プログラムの
+    ;; 終わりに出る）、その join は VM で
+    "const $joinG = function* (p, t) {"
+    "  if (!(t instanceof $HT)) return yield* $W(p, 'callg', 'join', [t]);"
+    "  if (t.s === 0) {"
+    "    const ts = $hts; $hts = [];"
+    "    $cr++; const r = rt.callVm($tramp, [], null, 'tasks_idle', [], null);"
+    "    if (r[0] !== 'ok' || $in(r[1]) !== true) { $hts = ts; $htStop(); }"
+    "    for (const h of ts) {"
+    "      try { h.v = h.f(); h.s = 1; }"
+    "      catch (e) { if (!(e instanceof $Thrown)) throw e; h.s = 2; h.v = e; h.vmt = $vm('task_failed', h.p, e.v, e.vm || e.p === null || e.p === undefined ? null : $P[e.p]); }"
+    "    }"
+    "  }"
+    "  if (t.s === 1) return t.v;"
+    "  return yield* $W(p, 'callg', 'join', [t.vmt]);"
+    "};"
     ;; ジェネレータの中の呼び出し：ホストの関数はその場で、VM の関数とメソッドは VProc で（待ってよい）
     ;; ホストのジェネレータ（$HG。段階 H8）は、ホストで 1 つずつ動かし、本体のほかの頼みは、そのまま上へ渡す（待ってよい）
-    "const $iterG = function* (a, p) { if (Array.isArray(a)) return { h: a.slice(), i: 0 }; if (typeof a === 'string') return { h: [...a], i: 0 }; if (a instanceof $HG) return { g: a, val: undefined }; if (a instanceof $Opaque || $committed) return { v: $Yr(yield $Yq(p, 'iter_open', a)), p, done: false }; return $no(); };"
-    "const $moreG = function* (it) { if (it.h) return it.i < it.h.length; if (it.g) { const h = it.g; if (h.done) return false; for (;;) { const s = h.it.next(h.msg); h.msg = undefined; if (s.done) { h.done = true; return false; } if (s.value instanceof $Give) { it.val = s.value.v; return true; } h.msg = yield s.value; } } if (it.done) return false; const m = $Yr(yield $Yq(it.p, 'iter_more', it.v)); if (!m) it.done = true; return m; };"
-    "const $takeG = function* (it) { if (it.h) return it.h[it.i++]; if (it.g) return it.val; return $Yr(yield $Yq(it.p, 'iter_take', it.v)); };"
-    "const $closeG = function* (it) { if (it.g) { const h = it.g; if (h.done) return; h.done = true; let s = h.it.return(undefined); while (!s.done && !(s.value instanceof $Give)) s = h.it.next(yield s.value); return; } if (it.h || it.done) return; it.done = true; $Yr(yield $Yq(it.p, 'iter_close', it.v)); };"
+    "const $iterG = function* (a, p) { if (Array.isArray(a)) return { h: a.slice(), i: 0 }; if (typeof a === 'string') return { h: [...a], i: 0 }; if (a instanceof $HG) return { g: a, val: undefined }; if (a instanceof $Opaque || $committed) return { v: (yield* $W(p, 'iter_open', a)), p, done: false }; return $no(); };"
+    "const $moreG = function* (it) { if (it.h) return it.i < it.h.length; if (it.g) { const h = it.g; if (h.done) return false; for (;;) { const s = h.it.next(h.msg); h.msg = undefined; if (s.done) { h.done = true; return false; } if (s.value instanceof $Give) { it.val = s.value.v; return true; } h.msg = yield s.value; } } if (it.done) return false; const m = (yield* $W(it.p, 'iter_more', it.v)); if (!m) it.done = true; return m; };"
+    "const $takeG = function* (it) { if (it.h) return it.h[it.i++]; if (it.g) return it.val; return (yield* $W(it.p, 'iter_take', it.v)); };"
+    "const $closeG = function* (it) { if (it.g) { const h = it.g; if (h.done) return; h.done = true; let s = h.it.return(undefined); while (!s.done && !(s.value instanceof $Give)) s = h.it.next(yield s.value); return; } if (it.h || it.done) return; it.done = true; (yield* $W(it.p, 'iter_close', it.v)); };"
     ;; yield の答え（段階 H8）：ホストの中の読み手（for...of、yield*）は何も渡さない（undefined）。VM の読み手（Conjs_hostgen）は、
     ;; next(x)、throw(x)、return(x) を ['ok', x]、['threw', x]、['ret', x] で渡す
     "const $Gr = (r) => { if (r === undefined) return undefined; $refresh(); const v = $in(r[1]); if (r[0] === 'threw') throw new $Thrown(v, null, true); if (r[0] === 'ret') throw new $Ret(v); return v; };"
@@ -2248,7 +2290,7 @@
     "  if (a instanceof $HG) { const h = a; if (h.done) return undefined; for (;;) { const s = h.it.next(h.msg); h.msg = undefined; if (s.done) { h.done = true; return s.value; } if (s.value instanceof $Give) $Gr(yield s.value); else h.msg = yield s.value; } }"
     "  const t = yield* $iterG(a, p);"
     "  while (yield* $moreG(t)) $Gr(yield new $Give(yield* $takeG(t), p));"
-    "  return t.v === undefined ? undefined : $Yr(yield $Yq(p, 'iter_ret', t.v));"
+    "  return t.v === undefined ? undefined : (yield* $W(p, 'iter_ret', t.v));"
     "};"
     ;; ジェネレータ関数の入口（段階 H8）：$runG と同じく本体を動かし、本体の $Give を、頼み [位置, 'give', [値], 行, $gout()] にして
     ;; Conjs_hostgen に渡す。値を出した後は、やり直せない（読み手が値を見た）
@@ -2263,7 +2305,7 @@
     "    msg = yield r;"
     "  }"
     "};"
-    "const $callG = function* (f, p, ...a) { if (typeof f === 'function') return f(...a); return $Yr(yield $Yq(p, 'call', f, a)); };"
-    "const $mcallG = function* (o, k, p, ...a) { if ($isObj(o)) return $mcall(o, k, p, ...a); return $Yr(yield $Yq(p, 'callm', o, k, a)); };"
+    "const $callG = function* (f, p, ...a) { if (typeof f === 'function') return f(...a); return (yield* $W(p, 'call', f, a)); };"
+    "const $mcallG = function* (o, k, p, ...a) { if ($isObj(o)) return $mcall(o, k, p, ...a); return (yield* $W(p, 'callm', o, k, a)); };"
     ,(h)
   __String_concat__ h "\n")
