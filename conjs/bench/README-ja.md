@@ -13,6 +13,7 @@ conjs/bench/run.sh 名前 [N [M]]
 * プログラムの `N_ARG` を大きさに置き換える。Node.js は N、wasm 版の VM（表の `*`）は M で測る（Node.js が約 1 秒、遅い方が 1 分を超えないように。CONTRIBUTING の Benchmarks の 1）。N と M を書かなければ、run.sh の中の名前ごとの既定。
 * Node.js では、`名前.node.js` があればそれを、なければ `名前.con.js` そのものを動かす（`spawn` と `join` を使う tasks だけ、`async` 関数と `await` で書いた tasks.node.js がある）。大きさ M で、wasm 版の VM の出力が Node.js と同じことも確かめる。
 * ConJS の時間は、`conjs/conjs` の全体（プログラムの変換、ランタイムのモジュールとの link、実行）。変換器とランタイムのモジュールは、測る前に作っておく（`conjs/conjs --prepare`）。起動の時間は startup で分かる（wasm 版で約 0.13〜0.2 秒。段階 P10 の前に測った Rust 版で約 0.06 秒）。
+* exceptions は、段階 H10（docs/dev/CONJS-HOST-PLAN.md の 38 節）から、表の上では Node.js より速い。Node.js は、`Error` を継ぐクラスのインスタンスを作るたびにスタックトレースを集め、それが時間の半分以上を占めるが、ConJS のエラーには `e.stack` がなく（ConMa 版でもホストの版でも `undefined`）、ホストの版はスタックトレースを集めないため。2026-11-30 に M1（Apple M1、Node.js v26.13.1、user + sys）で、N = 2,000,000 を交互に 3 回測ると、Node.js は 1.32〜1.39 s、`node --stack-trace-limit=0` は 0.56〜0.57 s、ConJS（wasm 版の VM、起動の約 0.17 s を含む）は 0.68〜0.74 s で、出力は同じ。スタックトレースを集めない Node.js と比べると、ConJS は起動の分だけ遅い。
 
 ## プログラム
 
