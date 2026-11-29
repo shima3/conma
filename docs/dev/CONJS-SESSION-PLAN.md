@@ -40,7 +40,7 @@ The CPU profile of Node.js (`--cpu-prof`) at N = 3,000 (7.4 s) puts the time in 
 | `$refresh` (with `$fromObject`) | about 15 % | reads every copy again from its node, whether or not the VM changed the node |
 | `Session::changes` (vm/src/prim/jsfn.rs) | 2 % | compares every node with what the host last saw (a comparison of pointers each) |
 
-All three on the host are needed to make the crossing cost independent of the past; the part of the VM is small, as its comparison is of pointers (the entries of a Dict are copied on write).
+All three on the host are needed to make the crossing cost independent of the past. The part of the VM is small, as its comparison is of pointers (the entries of a Dict are copied on write), but it also looks at every node at each message, so it too grows with the square of the crossings, with a small factor (M4's review of shima3/conma#109: about 0.05 s at N = 3,000 would be about 0.5 s at 10,000 and 5 s at 30,000; section 3, the VM).
 
 ## 2. What does not work: forgetting the values the host no longer holds
 
@@ -59,8 +59,8 @@ Each step is safe alone and removes one row of the table; only all three remove 
 ### Step B: send only what the host wrote (`JsfnSession.out`)
 
 * vm/wasm/conma.js: a session can be put in a mode (`rt.touchOnly()`) where `out` looks only at the nodes the host has marked (`rt.touch(node)`), instead of all of them. Without it, `out` looks at all of them as now, so host functions written by hand (CONMA_HOST, the runtime of the command lines) do not change.
-* sjs_host.se: the runtime turns the mode on in `$go`, and marks each node it writes: `$fillObject` (the `props` and the `keys`), `$fillArray` (the `items` and the `length`), and the other places that write into a node (to be listed when built; a search for writes into `props`, `items` and `.value` of a node).
-* Risk: a write that is not marked is lost, silently. A check mode (an environment variable, say `CONJS_HOST_CHECK=1`) runs the full comparison as well and stops with a message when it finds a node changed but not marked; conjs/test would run step20 in that mode, as it runs it without `eval` today.
+* sjs_host.se: the runtime turns the mode on in `$go`, and marks each node it writes. On `alpha` there are three such places (M4's review of shima3/conma#109): `$fillObject` (the `props` and the `keys`), `$fillArray` (the `items` and the `length`), and `$newId`, which writes the Ref of the numbers of values (`$ids.value = $ids.value + 1`) each time it makes an object, and is easy to miss. The nodes the host makes (`rt.dict(...)`, `rt.ref(...)`) go out as made ones and need no mark. A search for writes into `props`, `items` and `.value` of a node lists them again when this is built.
+* Risk: a write that is not marked is lost, silently. A check mode (an environment variable, say `CONJS_HOST_CHECK=1`) runs the full comparison as well and stops with a message when it finds a node changed but not marked; conjs/test would run step20 in that mode, as it runs it without `eval` today. As step20 is small, with few programs that cross many times or write arrays again and again, the programs of H9 to H10b (M1's q104 to q108 and M4's a1 to n11, m1 to m6, k1 to k7 and g1 to g8) and conjs/bench also run once in that mode when each step is built (M4's review).
 
 ### Step C: write back only what the program changed (`$sync`)
 
@@ -69,25 +69,27 @@ The copies are plain objects and arrays of the host, which the translated code r
 * The translator marks a write: where it writes a member or an element (`o.x = v`, `o[k] = v`, `delete`, compound assignments, `++`), and in the helpers that change arrays (`$m_push` and the others), it calls `$wr(o)` first. `$wr` does nothing to an object that is not a copy, and puts a copy in the list of changed copies the first time after a crossing: `const $wr = (o) => { if (o[$B] === 1) { o[$B] = 2; $dirty.push(o); } };`, with `$B` set to 1 on each copy when it is made and after each crossing.
 * `$sync` compares and writes back only the copies in `$dirty`, then empties it.
 * Risk: as in step B, a write that is not marked is lost; the same check mode compares all the copies and stops on one changed but not marked. Cost: a call and a property read at each write of a member, also on objects made on the host (nbody_class writes its fields millions of times). To be measured before deciding: if it costs more than a few per cent on nbody_class, the translator could mark only writes into values that may be copies (not those it knows are made on the host, such as `this` in a method of a host class).
+* **Another way: a Proxy on each copy only** (M4's review). The copies, and only they, are made as Proxies whose `set` and `deleteProperty` put them in `$dirty`. Objects made on the host (the bodies of nbody_class, `this`) stay plain and fast, and the translator marks nothing, so no write can be missed. In exchange every read of a copy goes through its Proxy, which may slow programs that read a large array received from the VM again and again (hof, json, `sort`). Before building step C, both ways are measured on the Full ConJS Bench and on q109, and the user chooses.
 
-### The VM (not planned now)
+### The VM (after A to C, measured)
 
-`Session::changes` compares every node by pointer at each message: 2 % in the profile above. It could be skipped when no Dict or Ref was written since the last message (a counter of writes in the Machine), but that touches the hot paths of every program for a small gain. Left until the steps above are measured.
+`Session::changes` compares every node by pointer at each message: 2 % in the profile above (0.6 % in M4's, with 0.3 % in `value::same`), but it grows with the square of the crossings like the rest, so after A to C it is what is left of the square (section 4). Two ways: skip the comparison when no Dict or Ref was written since the last message (a counter of writes in the Machine), which touches the hot paths of every program; or, as on the host, have the session remember the nodes written (a mark on the Dicts and Refs that have entered the session, set when they are written), which may keep the hot paths of other programs as they are (M4's review). Measured after A to C, and decided by the user then (section 6).
 
 ## 4. Order and measuring
 
 A, then B, then C, each on its own branch and pull request, each measured on q109 (N = 1,000, 3,000, 10,000), on the loop of `new Error` of alpha before H10b (to see the general fix cover it), and on the Full ConJS Bench (every program on the host must keep its time; step C on nbody_class above all). Each runs conjs/test, conjs/test/compare.sh, sjs/test and consh/js/test, and steps B and C also conjs/test in the check mode.
 
-What to expect: after A, the q109 loop loses about a sixth of its time; after B, about half; after C, its time should grow in proportion to N, as in ConMa, and be below the time of ConMa from some N on.
+What to expect: after A, the q109 loop loses about a sixth of its time; after B, about half; after C, what is left of the square is the comparison of the VM (`Session::changes`), with a small factor: the time no longer reaches minutes at N = 10,000, but it still grows faster than N, and stays above the time of ConMa for large N, until the VM is changed as well (M4's review of shima3/conma#109; section 3, the VM).
 
 ## 5. Other ways, not chosen
 
-* **Proxies on the copies**, to see every write without the translator: every read of a member would go through the Proxy too, which would take away much of what running on the host gives.
+* **Proxies on every object**, to see every write without the translator: every read of a member of any object, also of the objects made on the host, would go through a Proxy, which would take away much of what running on the host gives. (Proxies on the copies only are another matter, and a candidate for step C.)
 * **Ending the session at each crossing** (a new session, with no nodes, after each call back): the copies the host holds would lose their nodes, and a later write into one could not reach the VM; it would also change vm/src.
 * **Stopping the host function** when its crossings pass a number (a cost rule inside the call): it would turn a slow program into a slow one in ConMa from the middle of a call, which a call that has crossed cannot do (it cannot start again, CONJS-HOST-PLAN.md 3.1).
 
 ## 6. What the user is to decide
 
 1. Whether to build this, and in this order (A, B, C).
-2. Whether step C may add a call at each write of a member, if it costs less than a set share (say 3 %) on the Full ConJS Bench, or must mark only the writes that may reach copies.
+2. For step C, after both are measured: the mark of the translator at each write (`$wr`; and whether it may cost a set share, say 3 %, on the Full ConJS Bench, or must mark only the writes that may reach copies), or a Proxy on each copy.
 3. Whether steps B and C get a check mode run by conjs/test.
+4. After A to C are measured: whether to change the VM too (section 3, the VM), and which way.
