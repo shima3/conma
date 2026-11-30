@@ -2183,10 +2183,11 @@
     ;; VM へ渡った回数（$cr：呼び返し、遅い道、待つ頼み）。呼び出しの答えに付けて、Conjs_hostfn がホストを使い続けるか決める
     "let $ops = 0, $cp = 0, $cr = 0;"
     "let $memo = new Map(), $back = new Map();"
-    ;; 写しの元の節（配列の items と length、オブジェクトの props と keys も）から写しへ（段 A、docs/dev/CONJS-SESSION-PLAN.md の 3 節）。
-    ;; 節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい
-    "const $owner = new WeakMap();"
-    "const $ow = (n, x) => { if (n !== null && typeof n === 'object') $owner.set(n, x); };"
+    ;; 写しの元の節（配列の items と length、オブジェクトの props と keys も）に、その写しを置く（$CPY。段 A、docs/dev/CONJS-SESSION-PLAN.md の
+    ;; 3 節）。節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい。WeakMap にすると、呼び出しのたびに
+    ;; 写す nbody_class が 5 割遅くなった（GC が呼び出しごとの項目を消すためと見ている。測っていない）
+    "const $CPY = Symbol('copy');"
+    "const $ow = (n, x) => { if (n !== null && typeof n === 'object') n[$CPY] = x; };"
     "const $owns = (m, x) => { $ow(m, x); if (m.t === 'array') { $ow(m.items, x); $ow(m.length, x); } else { $ow(m.props, x); $ow(m.keys, x); } };"
     "const $newId = () => { $ids.value = $ids.value + 1; return $ids.value; };"
     "const $fromArray = (v, a) => { $cp++; a.length = 0; const n = v.length.value; for (let i = 0; i < n; i++) { const k = String(i); if (!(k in v.items)) $no(); a.push($in(v.items[k])); } };"
@@ -2227,7 +2228,7 @@
     "const $sync = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { if (b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i])) $fillArray(b.m, x); b.snap = x.slice(); } else { const now = $ents(x); if (b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1])) $fillObject(b.m, x); b.snap = $ents(x); } } };"
     ;; 写しを、ホストの配列とオブジェクトに読み直す。VM が変えた節（rt.changed()）の写しだけを読む（段 A）。読み直すと items などが
     ;; 別の節になっていることがあるので、$owns し直す
-    "const $refresh = () => { const done = new Set(); for (const n of rt.changed()) { const x = $owner.get(n); if (x === undefined || done.has(x)) continue; done.add(x); const b = $back.get(x); if (b === undefined) continue; if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } $owns(b.m, x); } };"
+    "const $refresh = () => { const done = new Set(); for (const n of rt.changed()) { const x = n[$CPY]; if (x === undefined || done.has(x)) continue; done.add(x); const b = $back.get(x); if (b === undefined) continue; if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } $owns(b.m, x); } };"
     ;; VM に op を頼む（Conjs_hostfn_vm）：ためた console.log の行を先に出させ、値を写しにして渡し、変わったものを読み直す。
     ;; 呼び返し（call、callm）の後は、やり直せない（$committed）。VM で投げられた例外は、$Thrown にして投げる
     ;; 一番外の文（段階 H6c）：$gio は、文の関数が置く { get: 書いた一番外の変数の値の配列, set: 使う一番外の変数に新しい値を
