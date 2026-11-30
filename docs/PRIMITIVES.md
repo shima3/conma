@@ -325,7 +325,7 @@ Unlike standard function applications, `__CChain_set__` does **not** push the cu
 
 ### `__CChain_push_CFrame__ CFrame ,()`
 Behavior:
-Sets the `next CFrame` field of the given `CFrame` to the current top of the CChain, then sets the given `CFrame` as the new top of the CChain.
+Pushes the given `CFrame` onto the CChain, so that it becomes the new top; the CFrames below it are those of the current CChain.
 Invokes the current LCont with no argument
 
 ### `__CChain_pop_CFrame__ ,(CFrame)`
@@ -398,7 +398,7 @@ The two versions differ only in what can be seen of the steps: the ConMa version
 ### `__CFrame_new__ FuncExp SInfo ,(CFrame)`
 Behavior:
 Creates a CFrame and passes it to the LCont.
-The CFrame consists of a Closure of `FuncExp`, the SInfo, and a null as the next CFrame.
+The CFrame consists of a Closure of `FuncExp` and the SInfo.
 
 ### `__CFrame_get_Closure__ CFrame ,(Closure)`
 Behavior:

@@ -172,7 +172,7 @@ Once the `Operator` and processed `OList` are ready:
 
 1. **Operator Resolution**: The `Operator` is resolved to a function or closure.
 2. **Binding**: The processed values from `OList` are bound to the `Parameter` identifiers in the function's `Head`.
-3. **LCont Handling**: If a `LCont` (Local Continuation) is present, a `CFrame` containing the `LCont`'s closure, current `SInfo`, and next `CFrame` is pushed onto the `CChain`.
+3. **LCont Handling**: If a `LCont` (Local Continuation) is present, a `CFrame` containing the `LCont`'s closure and the current `SInfo` is pushed onto the `CChain`.
 4. **Body Execution**: The `Body` of the function is evaluated within the new environment.
 
 Example:
