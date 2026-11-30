@@ -2216,9 +2216,11 @@ var ConMaVM = (function () {
     // A Dict of the VM is a plain object without a prototype, with its keys in their order; a Ref an object
     // of VmRef; an LList an array; a value the host does not get (a Closure, a Stream) an object of VmHandle,
     // which rt.callVm calls back. A session numbers the objects of its nodes (NODE) as the VM does, and keeps
-    // what each was when the VM last saw it (SEEN), so that only the changed ones are sent.
+    // what each was when the VM last saw it (SEEN), so that only the changed ones are sent. The objects the VM
+    // changed are kept in a list (CHANGED marks those in it) until rt.changed() takes it.
     const NODE = Symbol("node");
     const SEEN = Symbol("seen");
+    const CHANGED = Symbol("changed");
     class VmRef {
       constructor(value) { this.value = value; }
     }
@@ -2422,6 +2424,16 @@ var ConMaVM = (function () {
         if (Object.prototype.hasOwnProperty.call(r, "e")) throw new Error(r.e);
         return ss.take(r, r.r);
       },
+      // The objects of nodes that the VM changed since the last call of rt.changed() in the running call
+      // (section 3 of docs/dev/CONJS-SESSION-PLAN.md, step A), each once
+      changed() {
+        const ss = jsfnSession;
+        if (!ss) throw new Error("rt.changed: no call of the VM is running");
+        const l = ss.changed;
+        ss.changed = [];
+        for (const o of l) delete o[CHANGED];
+        return l;
+      },
     };
     function jsfnNumber(v) {
       return v.x === "NaN" ? NaN : v.x === "Infinity" ? Infinity : v.x === "-Infinity" ? -Infinity : -0;
@@ -2431,7 +2443,7 @@ var ConMaVM = (function () {
       return p === null || p === Object.prototype;
     }
     class JsfnSession {
-      constructor() { this.objs = []; }
+      constructor() { this.objs = []; this.changed = []; }
       // A value the VM wrote
       value(v) {
         if (v === null) return undefined;
@@ -2462,7 +2474,14 @@ var ConMaVM = (function () {
           this.objs.push(o);
         }
         msg.n.forEach((n, j) => this.fill(this.objs[base + j], n));
-        for (const [i, n] of msg.w) this.fill(this.objs[i], n);
+        for (const [i, n] of msg.w) {
+          const o = this.objs[i];
+          this.fill(o, n);
+          if (!o[CHANGED]) {
+            o[CHANGED] = true;
+            this.changed.push(o);
+          }
+        }
         return this.value(v);
       }
       // A message to the VM: head(enc) gives its first fields; then "w", the objects that changed, and
