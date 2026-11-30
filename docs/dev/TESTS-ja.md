@@ -110,6 +110,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 ### m1/session-a（shima3/conma#110）
 
 * 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 A。ホストの関数が VM に渡るたびに、`$refresh` が受け取った写しのすべてを読み直していたのを、VM が変えた節の写しだけを読み直すようにした。渡る回数の 2 乗の時間のうち、3 つの分の 1 つが減る）。
-* vm/wasm/conma.js：セッションが、VM のメッセージが変えた節（`msg.w`）を一度ずつ覚え、`rt.changed()` が渡す。sjs/include/sjs_host.se：写しの元の節（配列の items と length、オブジェクトの props と keys も）に、symbol `$CPY` で写しを置き（`$owns`）、`$refresh` は `rt.changed()` の節の写しだけを読み直す。
+* vm/wasm/conma.js：セッションが、VM のメッセージが変えた節（`msg.w`）を一度ずつ覚え、`rt.changed()` が渡す。sjs/include/sjs_host.se：写しの元の節（配列の items と length、オブジェクトの props と keys も）に、symbol `$CPY` で写しを置き（`$owns`）、`$refresh` は `rt.changed()` の節の写しだけを読み直す。`$outv` が作った節も `$memo` に入れ、ConMa から戻ると、元の値そのものになる（M4 のレビューの 1。前は 2 つ目の写しになっていた）。
+* conjs/test/step20/case21 を足した（ホストで作った配列、オブジェクト、クラスのオブジェクトを ConMa が持って変え、ホストで読み直す）。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べ、違うのは、前からの 2 つ（q105 の w1、q106 の n11。alpha でも同じ止まり方）だけだった。conjs/bench の 7 つと q109 を、alpha 301c4bd と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
 * 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
