@@ -128,7 +128,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 文書：conjs/README.md と README-ja.md（対話モードと、今の Node.js の REPL との違い）、CONJS-REPL-PLAN.md の状態と R3 の Built。
 * まだないもの：Node.js の readline で行を読むこと（行の編集と履歴）と、入力を動かしている間の Ctrl-C（今は REPL ごと終わる）。
 
-### m1/fast23-stdin
+### m1/fast23-stdin（shima3/conma#122）
 
 * 種類：なし（テストだけ）。test/fast23（`__Module_load__`、shima3/conma#115）が、読み込むモジュールを、パイプでなくファイル（`$tmp/in.txt`）から標準入力に渡すようにした。パイプでは、読み終える前に終わる case（case2）で書く側が EPIPE になり、Git Bash の `echo` が `write error: Permission denied` を出して、CI の windows のジョブが時々落ちた（I7、#120）。
 * M1 が流したもの：test/fast23 を、Rust 版、wasm 版、Python 版、transpiled VM で。
