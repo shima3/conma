@@ -2,7 +2,7 @@
 
 The plan of a read-eval-print loop (REPL) for ConJS: `conjs/conjs` without a file reads a statement or an expression at a time from the terminal, runs it at once, prints the value of an expression, and keeps the names declared at the top level for the inputs that follow. Written by M1 on 2026-11-30 at the user's request.
 
-**State**: the user decided to build it (decision 1, 2026-11-30), M1 building R1 and I7 R2, and chose that a name declared again replaces the old one (section 7, 3). R2 is in `alpha` (shima3/conma#116), tested by joining the inputs into one program; R1 is built on `m1/repl-r1` (shima3/conma#115). R3 and R4 are not built.
+**State**: the user decided to build it (decision 1, 2026-11-30), M1 building R1 and I7 R2, and decided the other three questions of section 7 (the first version without `import` and host functions; a name declared again replaces the old one; `conjs/conjs` without a file starts it). R1 and R2 are in `alpha` (shima3/conma#115, #116). R3 and R4 are built on `m1/repl-r3`, reading the standard input of the VM; the reading of lines with readline of Node.js and Ctrl-C while an input runs (R3, Reading the lines on Node.js) are not built yet.
 
 ## 1. Why there is none
 
@@ -95,6 +95,13 @@ The module of the REPL is large (the translator, the frontend and the runtime) b
     * R3 can start with the standard input of the VM (`__OS_read__`) and take this function when it is there, as the loop does not change.
 * **mintty** (I7's review): Node.js sees a pipe there, so there is no editing. Git for Windows makes `node` an alias of `winpty node.exe` in an interactive shell of mintty, and under winpty Node.js sees a console; bin/lang and conjs/conjs are scripts, where the alias does not work, so they could start the REPL with `winpty node` when `cygpath` is there and the standard input is a terminal (`[ -t 0 ]`, which a pty of mintty is to bash). Also to be tried: whether Ctrl-C while an input runs ends the whole REPL in mintty without winpty, which may not pass Ctrl-C to a program that is not of the console as a SIGINT. Both are tried on I7 when R3 is built, in mintty with and without winpty and in PowerShell.
 * **Tests**: the cases of R4 feed a pipe, which tests the reading that is not from a terminal. Editing, history and Ctrl-C at the prompt are tried by hand on a Mac and on I7 when R3 is built.
+
+**Built** (M1, `m1/repl-r3`, 2026-11-30), reading the standard input of the VM (`__stdin_read__`) for now:
+
+* conjs/repl.se includes the parts of the translator that conjs/conjsc.se includes and conjs/include/conjs_repl.se (not conjsc.se, whose `main` is the translator's), the runtime (conjs/include/conjs_rt.se), and of the frontend include/includer.se and include/resolver.se: it builds a module from the source of an input as include/frontend.se builds one from a file, giving the lines of the string to the lexer (`Repl_feed`) instead of those of a file. The module of the REPL is 7.3 MB; built in 6 s on M1, kept in the cache, and started in 0.14 s.
+* An input goes on in the next line when its parse fails at its end: the messages that say "end of the expression", "the end" (`Kit_parse_describe`) or "unterminated template literal" (or block); an unclosed string is a SyntaxError at once, as in Node.js.
+* `conjs/lang.conf` names it (`repl=repl.se`), and bin/lang, given a language directory and no file, builds it into the cache as `conjs-repl.module.se` (the rules of the translator's module) and runs it on the VM of the language; it does not go through bin/lang.cjs, which translates files.
+* Found while trying it (from R2, not changed here): a function sees only the top-level names declared before its input, so a function that calls `g` before an input declares `g` throws a ReferenceError when called, also after `g` is declared (Node.js resolves the name when it runs); and after `g` is declared again, the functions of earlier inputs keep calling the old `g` (as R2 chose). Both are in conjs/README.md, and are for the user to decide about.
 
 ### R4: tests and documents
 
