@@ -83,6 +83,9 @@
   Kit_sched_wait (,(m) __PDict_put__ "repl_tty" __FALSE__ ,() Repl_read_stdin prompt ,(line) return line) "repl.readLine" args ,(ok v)
   __unless__ ok (,() __PDict_put__ "repl_tty" __FALSE__ ,() Repl_read_stdin prompt ,(line) return line) ,()
   __is_null__ v ,(test__) __if__ test__ (,() __OS_print__ "\n" ,() return __NULL__) ,()
+  ;; 0 なら、VM がほかの処理のために端末を読んでいる：この行だけ標準入力から読み、次のプロンプトでまた尋ねる
+  __type_name__ v ,(vt)
+  __String_equal__ vt "Number" ,(test__) __if__ test__ (,() Repl_read_stdin prompt ,(line) return line) ,()
   ;; 文字列でなければ、真偽（Ctrl-C か、端末でない）
   Repl_is_string v ,(isLine)
   __if__ isLine (,() __String_concat__ v "\n" ,(line) return line) ,()

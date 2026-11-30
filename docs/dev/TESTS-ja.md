@@ -131,7 +131,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 ### m1/repl-readline（shima3/conma#120）
 
 * 種類：機能（ConJS の REPL の、端末での行の編集と履歴。docs/dev/CONJS-REPL-PLAN.md の R3 の「Reading the lines on Node.js」）。
-* vm/wasm/vm-node.js：ホストの関数 `repl.readLine prompt`（Node.js の readline で 1 行読む。履歴は `~/.conjs_history`。端末でなければ偽、Ctrl-C で真、Ctrl-D で null）。端末の Stream の読み手を 1 つにした（`replOwns`）。端末の読み手が、初めの VM でなく、最後に読んだ VM に渡すようにした（`ttyVm`）。conjs/repl.se：端末なら `repl.readLine` で読み、そうでなければ標準入力から読む。
+* vm/wasm/vm-node.js：ホストの関数 `repl.readLine prompt`（Node.js の readline で 1 行読む。履歴は `~/.conjs_history`。端末でなければ偽、Ctrl-C で真、Ctrl-D で null、VM がほかの処理のために端末を読んでいれば 0）。Windows でも、VM がコンソールを `fs.read(0)` でなく、同じ Stream（`readTtyAsync`）から読むようにした（I7 のレビュー、shima3/conma#120）。端末の Stream の読み手を 1 つにした（`replOwns`）。端末の読み手が、初めの VM でなく、最後に読んだ VM に渡すようにした（`ttyVm`）。conjs/repl.se：端末なら `repl.readLine` で読み、そうでなければ標準入力から読む。
 * 端末での動きは、テストにない（手で、擬似端末で試した）。テストの repl-stdin（パイプ）は変わらない。
 * 入力を動かしている間の Ctrl-C は、今までどおり REPL ごと終わる（その入力だけを止める方法がない。計画の 2 節の Ctrl-C）。
 
