@@ -2184,8 +2184,7 @@
     "let $ops = 0, $cp = 0, $cr = 0;"
     "let $memo = new Map(), $back = new Map();"
     ;; 写しの元の節（配列の items と length、オブジェクトの props と keys も）に、その写しを置く（$CPY。段 A、docs/dev/CONJS-SESSION-PLAN.md の
-    ;; 3 節）。節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい。WeakMap にすると、呼び出しのたびに
-    ;; 写す nbody_class が 5 割遅くなった（GC が呼び出しごとの項目を消すためと見ている。測っていない）
+    ;; 3 節）。節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい
     "const $CPY = Symbol('copy');"
     "const $ow = (n, x) => { if (n !== null && typeof n === 'object') n[$CPY] = x; };"
     "const $owns = (m, x) => { $ow(m, x); if (m.t === 'array') { $ow(m.items, x); $ow(m.length, x); } else { $ow(m.props, x); $ow(m.keys, x); } };"
