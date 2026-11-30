@@ -158,7 +158,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * include/lang/sched.se（言語キットのスケジューラ。ConJS のほか、これを使うものすべて）：
   * `Kit_sched_post`：ほかの VProc から、スケジューラの VProc に thunk を動かさせる（チャネルに、処理が null の項目を入れる）。
   * `Kit_sched_cancel`：`Kit_sched_wait`、`Kit_sched_wait_work`、`Kit_sched_join` で待っている処理の待ちをやめさせ、待つ所の代わりに渡した thunk を動かす。待つための VProc は止め、後から届いた結果は、待ちの番号（処理の `"seq"`）が違うので捨てる。
-  * 処理に `"waiter"`、`"joining"`、`"seq"` を足した。待つたびに Dict への書き込みが 2〜4 つ増える（tasks のベンチマークに効くかもしれない）。
+  * 処理に `"waiter"`、`"joining"`、`"seq"` を足した。待つたびに Dict への書き込みが 2〜4 つ増える。M1（Apple M1）で、sched.se だけを alpha のものと交互に入れ替えて conjs/bench の tasks を 3 回ずつ測った（user + sys、3 回の最良）：ふだんの形（ホストの関数あり、M = 60,000）は 0.385〜0.391 s で同じ、`CONMA_NO_HOSTJS=1`（N = 1,600,000、M = 60,000）は alpha の 33.9〜34.2 s に対して 34.9〜35.3 s で、約 3 % 遅い。
 * sjs/include/sjs_gen.se：`g` の `"check"` があれば、ループの各回の条件の前と、関数の本体の始めに置く。ファイルの変換には `"check"` がなく、変換したコードは変わらない（conjs/test と sjs/test のログはそのまま）。
 * conjs/include/conjs_repl.se：REPL の入力にだけ `"check"`（`Repl_check replInt`）を置き、`main` の始めで R の `"%int"` の Ref を `replInt` に結ぶ。conjs/test/repl/replc.se も、R にその Ref を置く。
 * conjs/repl.se：SIGINT を捕まえ（`__OS_trap_interrupt__`）、見張りの VProc（`Repl_watch`）が、入力を動かしている間なら Ref を真にし、`Kit_sched_post` で REPL の処理の待ちをやめさせる。プロンプトで端末でなければ、REPL を終える（終了ステータス 130）。Ref が真のまま、もう一度 Ctrl-C が来れば、REPL を終える。
