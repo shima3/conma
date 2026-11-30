@@ -1,0 +1,16 @@
+> loop
+Uncaught Error: Interrupted
+> true
+> calls
+Uncaught Error: Interrupted
+> sleep
+Uncaught Error: Interrupted
+> join
+Uncaught Error: Interrupted
+> wait
+Uncaught Error: Interrupted
+> 5
+> idle
+undefined
+> 
+exit: 130

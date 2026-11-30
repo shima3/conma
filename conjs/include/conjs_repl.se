@@ -19,6 +19,11 @@
 ;; 入力の関数は、名前を let として変換していて、Ref に const を確かめずに書くので。前の入力の関数は、前の Ref を見るまま。M1 の
 ;; レビュー、shima3/conma#119）。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
 ;;
+;; 入力を動かしている間の Ctrl-C（計画の R5。ユーザーの決定、2026-12-01）：入力のループの各回と、入力の関数の始めに、
+;; Repl_check を置く（sjs_gen.se の "check"）。REPL が R の "%int" に置く Ref が真なら（REPL の見張りが、Ctrl-C で真にする）、
+;; そこで Error: Interrupted を投げる。Ref は、入力の始めに R から変数 replInt に結ぶ（どの入力も同じ Ref なので、前の入力の
+;; 関数が前の入力の replInt を見ても同じ。I7 のレビュー、shima3/conma#123）。ファイルの変換には "check" がなく、何も置かない。
+;;
 ;; main は、入力の最後の文が式の文ならその値を、ほかは undefined（__NULL__）を返す。include の行は入れない（ランタイムの名前は
 ;; Undefined のまま。段 R1 の __Module_load__ が、動いている REPL のランタイムにつなぐ）。import と export、ホストの関数
 ;; （CONJS-HOST-PLAN.md）、数の関数の wasm 版は使わない（計画の 5 節）。
@@ -43,6 +48,7 @@
   ;; 宣言のない名前は、動くときに R を引く（sjs_gen.se の Gen_read と Gen_write が見る）
   __Dict_put__ g "globalGet" "\tRepl_global G R " ,()
   __Dict_put__ g "globalSet" "\tRepl_set_global G R " ,()
+  __Dict_put__ g "check" "\tRepl_check replInt ,() " ,()
   __is_null__ state ,(fresh)
   __if_then_else__ fresh (,() __Dict_new__) (,() __NULL__ state) ,(state)
   ;; 前の入力の名前：外側のスコープに宣言して、R の Ref に結ぶ（入力の宣言は内側のスコープなので、置き換えても SyntaxError にならない）
@@ -68,7 +74,7 @@
   __String_join_lines__
     ";; ConJS の REPL の入力を変換したもの（conjs/include/conjs_repl.se）"
     "" ,(head)
-  Kit_code_cat4 head "(define " name " ,(G R)\n" ,(src)
+  Kit_code_cat4 head "(define " name " ,(G R)\n  __Dict_lookup_or__ R \"%int\" __print_exit_error__ ,(replInt)\n" ,(src)
   Kit_code_cat5 src code "\n  __NULL__ " val ")\n" ,(src)
   __NULL__ src next)
 
@@ -183,3 +189,10 @@
   __Dict_lookup_or__ R ck (,(k) __NULL__ __FALSE__) ,(isConst)
   __if__ isConst (,() Sjs_throw "TypeError" "Assignment to constant variable.") ,()
   __Ref_set__ ref v)
+
+;; 入力のループの各回と関数の始め（先頭の説明）：Ctrl-C が来ていれば、Error: Interrupted を投げる
+(define Repl_check ,(flag)
+  __Cont_get__ ,(return)
+  __Ref_get__ flag ,(x)
+  __unless__ x return ,()
+  Sjs_throw "Error" "Interrupted")

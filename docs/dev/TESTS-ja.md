@@ -152,3 +152,18 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 端末での動きは、テストにない（手で、擬似端末で試した）。テストの repl-stdin（パイプ）は変わらない。
 * 入力を動かしている間の Ctrl-C は、今までどおり REPL ごと終わる（その入力だけを止める方法がない。計画の 2 節の Ctrl-C）。
 
+### m1/repl-ctrlc
+
+* 種類：機能（ConJS の REPL で、入力を動かしている間の Ctrl-C が、その入力だけを止める。docs/dev/CONJS-REPL-PLAN.md の段 R5、プリミティブなしの形。ユーザーの決定、2026-12-01）。VM は変えていない。
+* include/lang/sched.se（言語キットのスケジューラ。ConJS のほか、これを使うものすべて）：
+  * `Kit_sched_post`：ほかの VProc から、スケジューラの VProc に thunk を動かさせる（チャネルに、処理が null の項目を入れる）。
+  * `Kit_sched_cancel`：`Kit_sched_wait`、`Kit_sched_wait_work`、`Kit_sched_join` で待っている処理の待ちをやめさせ、待つ所の代わりに渡した thunk を動かす。待つための VProc は止め、後から届いた結果は、待ちの番号（処理の `"seq"`）が違うので捨てる。
+  * 処理に `"waiter"`、`"joining"`、`"seq"` を足した。待つたびに Dict への書き込みが 2〜4 つ増える（tasks のベンチマークに効くかもしれない）。
+* sjs/include/sjs_gen.se：`g` の `"check"` があれば、ループの各回の条件の前と、関数の本体の始めに置く。ファイルの変換には `"check"` がなく、変換したコードは変わらない（conjs/test と sjs/test のログはそのまま）。
+* conjs/include/conjs_repl.se：REPL の入力にだけ `"check"`（`Repl_check replInt`）を置き、`main` の始めで R の `"%int"` の Ref を `replInt` に結ぶ。conjs/test/repl/replc.se も、R にその Ref を置く。
+* conjs/repl.se：SIGINT を捕まえ（`__OS_trap_interrupt__`）、見張りの VProc（`Repl_watch`）が、入力を動かしている間なら Ref を真にし、`Kit_sched_post` で REPL の処理の待ちをやめさせる。プロンプトで端末でなければ、REPL を終える（終了ステータス 130）。Ref が真のまま、もう一度 Ctrl-C が来れば、REPL を終える。
+* conjs/test/repl-int（新しい）と conjs/test/run_all.sh の `== repl-int`：名前付きパイプから入力を渡し、`kill -INT` を送る（ループ、関数の呼び出し、sleep、ループする処理の join、sleep する処理の join、プロンプト）。Windows では流さない（test/step31 と同じ。`repl-int: not run on Windows` と出す）。
+* 端末では、擬似端末で手で試した（ループと sleep の間の Ctrl-C、プロンプトでの Ctrl-C、Ctrl-D）。
+* 止まらないもの：ランタイムの中だけで長くかかるもの（大きな配列の sort など）。nextEvent（conjs_term.se）で待つ入力（待つための VProc がないので、`Kit_sched_cancel` が偽を返し、キーが来るまで待つ）。
+* 見つけたこと（前から。この PR では直していない）：wasm 版の VM で、深い再帰（CONMA_NO_HOSTJS=1 で 100,000 段）から例外が抜けると、深い継続の鎖を捨てるところで Node.js のスタックがあふれて落ちる（`RangeError: Maximum call stack size exceeded`。Ctrl-C なしのファイルでも同じ）。REPL で深い再帰を Ctrl-C で止めたときも、同じく落ちる。
+* 端末でないとき、プロンプトでの Ctrl-C で REPL が終わるのは、パイプの次の読み取りが返った後（Node.js の process.exit は、fs.read が返るのを待つ。vm/wasm/vm-node.js の readTtyAsync の前の説明）。端末から `cat | conjs/conjs` のように動かしたときは、Ctrl-C で cat も終わるので、すぐ終わる。

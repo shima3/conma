@@ -12,8 +12,17 @@
 ;;   "Uncaught 例外" と出し、名前はそのままで次の入力に進む。変換のエラー（SyntaxError）も同じ。
 ;; * state（一番外の名前 → const か）は、モジュールを読み込めて main を呼んだ後に、新しいものに替える（main が例外を投げても。
 ;;   計画の R3 の 3）。変換できないとき、読み込めないときは、前のまま。
-;; * 最初の版は、import とホストの関数なし（計画の 7 節の 2）。入力を動かしている間の Ctrl-C は、REPL ごと終わる（ConJS の処理は
-;;   1 つの VProc の中にあり、その入力だけを止める方法がない）。
+;; * 最初の版は、import とホストの関数なし（計画の 7 節の 2）。
+;; * 入力を動かしている間の Ctrl-C（計画の R5。ユーザーの決定、2026-12-01）：入力だけを止め、次のプロンプトを出す。REPL は
+;;   SIGINT を捕まえ（__OS_trap_interrupt__）、見張りの VProc（Repl_watch）が、SIGINT のたびに次のことをする。
+;;   - 入力を動かしている間：R の "%int" の Ref を真にする。入力のループの各回と関数の始めの Repl_check（conjs_repl.se）が、
+;;     それを見て Error: Interrupted を投げる。入力が待っていれば（sleep、join、標準入力）、スケジューラに頼んで
+;;     （Kit_sched_post）、その待ちをやめさせ（Kit_sched_cancel）、待つ所で投げる。Ref が真のまま、もう一度 Ctrl-C が
+;;     来れば（入力が例外を捕まえて続ける）、REPL を終える。
+;;   - プロンプトで：端末なら、readline が Ctrl-C を受けるので、ここには来ない（来ても何もしない）。端末でなければ、
+;;     前と同じく REPL を終える（終了ステータス 130）。
+;;   ランタイムの中だけで長くかかるもの（大きな配列の sort など）は、それが返るまで止まらない。入力の spawn した処理で、
+;;   動いていないものは続く。
 (include "util.se")
 (include "conjs_rt.se")
 ;; 変換器（conjs/conjsc.se と同じ部品と、REPL の入力の変換）
@@ -37,7 +46,9 @@
   Conjs_argv G args ,()
   Conjs_run G (,()
     __Dict_new__ ,(R)
-    Repl_loop G R __NULL__) ,()
+    Repl_watch_start R ,(watcher)
+    Repl_loop G R __NULL__ ,()
+    __VProc_kill__ watcher) ,()
   __nop__)
 
 ;; 入力を読んで動かすことを、入力が終わるまで繰り返す
@@ -80,8 +91,8 @@
   __PDict_lookup_or__ "repl_tty" (,(k) __NULL__ __TRUE__) ,(tty)
   __unless__ tty (,() Repl_read_stdin prompt ,(line) return line) ,()
   __LList_cons__ prompt __NULL__ ,(args)
-  Kit_sched_wait (,(m) __PDict_put__ "repl_tty" __FALSE__ ,() Repl_read_stdin prompt ,(line) return line) "repl.readLine" args ,(ok v)
-  __unless__ ok (,() __PDict_put__ "repl_tty" __FALSE__ ,() Repl_read_stdin prompt ,(line) return line) ,()
+  Kit_sched_wait (,(m) Repl_no_tty ,() Repl_read_stdin prompt ,(line) return line) "repl.readLine" args ,(ok v)
+  __unless__ ok (,() Repl_no_tty ,() Repl_read_stdin prompt ,(line) return line) ,()
   __is_null__ v ,(test__) __if__ test__ (,() __OS_print__ "\n" ,() return __NULL__) ,()
   ;; 0 なら、VM がほかの処理のために端末を読んでいる：この行だけ標準入力から読み、次のプロンプトでまた尋ねる
   __type_name__ v ,(vt)
@@ -89,7 +100,7 @@
   ;; 文字列でなければ、真偽（Ctrl-C か、端末でない）
   Repl_is_string v ,(isLine)
   __if__ isLine (,() __String_concat__ v "\n" ,(line) return line) ,()
-  __if_then_else__ v (,() return __FALSE__) (,() __PDict_put__ "repl_tty" __FALSE__ ,() Repl_read_stdin prompt))
+  __if_then_else__ v (,() return __FALSE__) (,() Repl_no_tty ,() Repl_read_stdin prompt))
 
 ;; プロンプトを出し、標準入力の次の行を返す（改行を含めて）。入力が終わっていれば __NULL__
 ;; （onEmpty は __stdin_read__ の中の継続で呼ばれるので、return で出る）
@@ -145,9 +156,15 @@
   Repl_build src ,(module)
   __is_null__ module ,(test__) __if__ test__ (,() return state) ,()
   __Module_load__ (,(m) Repl_internal m ,() return state) module ,(main)
+  ;; 動かしている間だけ、Ctrl-C で止める（"%busy"）。終われば、来ていた Ctrl-C を忘れる（"%int"）
+  __Dict_lookup_or__ R "%busy" __print_exit_error__ ,(busy)
+  __Dict_lookup_or__ R "%int" __print_exit_error__ ,(flag)
+  __Ref_set__ busy __TRUE__ ,()
   Sjs_try_catch
     (,() main G R ,(v) Sjs_inspect v ,(s) __String_concat__ s "\n" ,(s) __OS_print__ s)
     (,(e) Repl_uncaught e) ,()
+  __Ref_set__ busy __FALSE__ ,()
+  __Ref_set__ flag __FALSE__ ,()
   __NULL__ next)
 
 (define Repl_uncaught ,(e)
@@ -196,3 +213,55 @@
 (define Repl_is_string ,(v)
   __type_name__ v ,(t)
   __String_equal__ t "String")
+
+;; プロンプトが端末でない（標準入力から読む）。見張りにも知らせる（プロンプトでの Ctrl-C で REPL を終える）
+(define Repl_no_tty ,()
+  __PDict_put__ "repl_tty" __FALSE__ ,()
+  __PDict_lookup_or__ "repl_tty_ref" __print_exit_error__ ,(ref)
+  __Ref_set__ ref __FALSE__)
+
+;; Ctrl-C の見張り（先頭の説明）：R に、Ctrl-C の印 "%int" と、入力を動かしているか "%busy" の Ref を置き、SIGINT を捕まえて、
+;; 見張りの VProc を始める。その VProc を返す（REPL が終わるときに止める）
+(define Repl_watch_start ,(R)
+  __Ref_new__ __FALSE__ ,(flag)
+  __Dict_put__ R "%int" flag ,()
+  __Ref_new__ __FALSE__ ,(busy)
+  __Dict_put__ R "%busy" busy ,()
+  __Ref_new__ __TRUE__ ,(tty)
+  __PDict_put__ "repl_tty_ref" tty ,()
+  Kit_sched_state ,(S)
+  Kit_sched_current ,(task)
+  __Number_fromString__ __print_exit_error__ "0" ,(zero)
+  __Ref_new__ zero ,(T)
+  __OS_trap_interrupt__ T ,()
+  __VProc_start__ (,() Repl_watch S task T zero flag busy tty))
+
+;; 見張りの VProc：T（SIGINT の数）が seen から変わるのを待つ
+(define Repl_watch ,(S task T seen flag busy tty)
+  __Ref_wait_change__ T seen ,()
+  __Ref_get__ T ,(n)
+  __Ref_get__ busy ,(running)
+  __if_then_else__ running
+    (,()
+      __Ref_get__ flag ,(again)
+      __if__ again Repl_exit_interrupted ,()
+      __Ref_set__ flag __TRUE__ ,()
+      Kit_sched_post S (,() Repl_cancel S task flag))
+    (,()
+      __Ref_get__ tty ,(onTty)
+      __unless__ onTty Repl_exit_interrupted ,()
+      __nop__) ,()
+  Repl_watch S task T n flag busy tty)
+
+;; スケジューラの VProc で動く（Kit_sched_post）：入力がまだ止まっていなければ、REPL の処理の待ちをやめさせ、待つ所で投げる
+(define Repl_cancel ,(S task flag)
+  __Cont_get__ ,(return)
+  __Ref_get__ flag ,(x)
+  __unless__ x return ,()
+  Kit_sched_cancel S task (,() Sjs_throw "Error" "Interrupted") ,(cancelled)
+  __nop__)
+
+(define Repl_exit_interrupted ,()
+  __OS_print__ "\n" ,()
+  __Number_fromString__ __print_exit_error__ "130" ,(code)
+  __OS_exit__ __print_exit_error__ code)

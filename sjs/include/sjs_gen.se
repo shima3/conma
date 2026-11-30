@@ -686,7 +686,7 @@
 ;;   (,() __Cont_get__ ,(brk) __Ref_new__ __NULL__ ,(loop) __Ref_set__ loop (,() 条件 Sjs_truthy t ,(b)
 ;;     __if__ b (,() (,() __Cont_get__ ,(cnt) 本体 __nop__) ,() 更新 __Ref_get__ loop ,(l) l)) ,() __Ref_get__ loop ,(l) l) ,()
 ;; testCode と testVal が条件（testVal が null なら、いつも真）、body は本体を作る関数（cx を受け取り、手順の並びを返す）、
-;; updateCode は更新の手順の並び
+;; updateCode は更新の手順の並び。g の "check"（ConJS の REPL の入力だけ。conjs/include/conjs_repl.se）があれば、各回の条件の前に置く
 (define Gen_loop ,(g cx testCode testVal body updateCode)
   Kit_code_temp g "brk" ,(brk)
   Kit_code_temp g "cnt" ,(cnt)
@@ -716,7 +716,8 @@
   __if_then_else__ usesH (,() Kit_code_cat4 c "\tSjs_handlers ,(" h ") ") (,() __NULL__ c) ,(c)
   Kit_code_cat3 c "__Ref_new__ __NULL__ ,(" loop ,(c)
   Kit_code_cat3 c ") __Ref_set__ " loop ,(c)
-  Kit_code_cat3 c " (,() " testCode ,(c)
+  __Dict_lookup_or__ g "check" (,(k) __NULL__ "") ,(check)
+  Kit_code_cat4 c " (,() " check testCode ,(c)
   __is_null__ testVal ,(always)
   __if_then_else__ always
     (,() __NULL__ "" "__TRUE__")
@@ -2094,6 +2095,9 @@
       Gen_cx_with fcx "retH" h ,(fcx)
       Gen_block_code g inner stmts fcx ,(code)
       Kit_code_cat4 "\tSjs_handlers ,(" h ") " code) ,(bodyCode)
+  ;; g の "check"（ConJS の REPL の入力だけ）があれば、本体の始めに置く（Gen_loop と同じ）
+  __Dict_lookup_or__ g "check" (,(k) __NULL__ "") ,(check)
+  __String_concat__ check bodyCode ,(bodyCode)
   __Dict_put__ g "asyncGen" savedAsyncGen ,()
   Kit_code_temp g "t" ,(v)
   Kit_code_quote name ,(qn)
