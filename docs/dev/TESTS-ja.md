@@ -116,3 +116,12 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * conjs/test/step20/case21 を足した（ホストで作った配列、オブジェクト、クラスのオブジェクトを ConMa が持って変え、ホストで読み直す）。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べ、違うのは、前からの 2 つ（q105 の w1、q106 の n11。alpha でも同じ止まり方）だけだった。conjs/bench の 7 つと q109 を、alpha 301c4bd と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
 * 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
+
+### m1/session-b
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 B。ホストの関数が VM に渡るたびに、セッションのすべての節をホストの側で比べていたのを、ホストが書いて印を付けた節だけを見るようにした）。
+* vm/wasm/conma.js：`rt.touchOnly()` と `rt.touch(o)`。印のないセッション（手で書いたホストの関数）は、これまでどおりすべてを比べる。フックの `sessionCheck`（vm-node.js が環境変数 `CONJS_HOST_CHECK` から置く）で、すべても比べて、印のない変更があれば `conma: rt.touch: ...` を出して止める。
+* sjs/include/sjs_host.se：`$go` が `rt.touchOnly()` にし、`$newId`、`$fillArray`、`$fillObject` が書いた節に印を付ける。`$fillArray` と `$fillObject` は、値をすべて `$outv` してから書く（途中で VM に渡ると、その後の書き込みに印がなかった。q104 の a5）。
+* conjs/test/run_all.sh：step20 (host) を `CONJS_HOST_CHECK=1` で流し、確かめるモードの行も残す（付け忘れが違いになる）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（.github/ci-suite.sh で。どれも 0）。試しのプログラム（q104〜q108）を確かめるモードで流し、`CONMA_NO_HOSTJS=1` と比べた（違うのは前からの w1 と n11 だけ）。conjs/bench の 8 つを、小さい大きさで、確かめるモードとなしで比べた。conjs/bench の 7 つと q109 を、alpha 182eb10 と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ（ページでは確かめるモードは使えない。フックを置かない）。
