@@ -48,7 +48,7 @@ As the REPL of Node.js: the value of an input that is an expression statement is
 A primitive that every VM has (no feature of extended ConMa nor of a platform, as the `__OS_` primitives), `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it of a source without include lines, so that the names it uses and does not define are Undefined, as in the program module of bin/lang); the VM links it to the running program, adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). The rule of linking differs from that of `link` (vm/src/link.rs), which makes a name that both modules define an error (I7's review of shima3/conma#114: every input defines `main`, and so does the REPL itself):
 
 * a name that the new module **defines** always gets a new GID after the last one, `main` too, at each input;
-* a name that it **uses without defining** (Undefined) refers to the global of that name in the running program, and is an error (by `onError`) if the running program has none;
+* a name that it **uses without defining** (Undefined) refers to the global of that name in the running program, or, if the running program has none, to the primitive of that name in a new GID, and is an error (by `onError`) if it is neither (M4's review of shima3/conma#115: the plan said only the first, the primitive came with the code);
 * the map from names to GIDs of the running program is not changed by a loaded module: a later input never refers to a global that an earlier input defined, since the inputs share their top-level names through `R` (R2), not through globals.
 
 It needs the names of the running program, which the module text has and the `GVEnv` does not keep today: `load_module` would keep the map from names to GIDs (`build_name_index` makes it already) beside the `GVEnv`.
@@ -75,6 +75,7 @@ A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (and `
 1. Read a line from the standard input (`>` or `...` as the prompt), and more lines while the parser says the input ends too early.
 2. Translate it (R2), build it with the frontend into the text of a module, and load it (R1).
 3. Call its `main` with `R`; print the value, or the uncaught exception, and update `state`.
+   * Each load adds the globals that the module defines (at least its `main`) to the program, and they stay until the REPL ends: the globals grow with the number of inputs, which a session of a person typing does not make large (M4's review of shima3/conma#115).
 
 The module of the REPL is large (the translator, the frontend and the runtime) but is made once and kept in the cache, as the translator is now; each input then costs its translation and build in the same process (to be measured: about 50 to 200 ms for a short input is expected on the Rust VM). bin/lang and bin/lang.cjs start it when no file is given, with rlwrap as consh/bin/consh does.
 

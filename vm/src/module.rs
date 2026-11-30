@@ -892,7 +892,8 @@ fn global_value(v: Option<&Sexp>, name: &str, gvenv: &Rc<GVEnv>) -> Result<Optio
 /// none, to the primitive of that name in a new GID; any other is an error. The names of gvenv are
 /// not changed, so that a later module never refers to a global that an earlier loaded one defined.
 pub fn load_into(gvenv: &Rc<GVEnv>, text: &str) -> Result<Value, String> {
-    let p = crate::link::parse(text)?;
+    // the messages of link ("link: not a module") without its name, which this primitive does not use
+    let p = crate::link::parse(text).map_err(|e| e.strip_prefix("link: ").unwrap_or(&e).to_string())?;
     let mut next = gvenv.vals.borrow().len();
     let mut map: HashMap<usize, usize> = HashMap::new();
     // the globals that get new GIDs: (new GID, name, value text, defined)
