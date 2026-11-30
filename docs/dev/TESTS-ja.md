@@ -128,7 +128,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 文書：conjs/README.md と README-ja.md（対話モードと、今の Node.js の REPL との違い）、CONJS-REPL-PLAN.md の状態と R3 の Built。
 * まだないもの：Node.js の readline で行を読むこと（行の編集と履歴）と、入力を動かしている間の Ctrl-C（今は REPL ごと終わる）。
 
-### m1/repl-readline
+### m1/repl-readline（shima3/conma#120）
 
 * 種類：機能（ConJS の REPL の、端末での行の編集と履歴。docs/dev/CONJS-REPL-PLAN.md の R3 の「Reading the lines on Node.js」）。
 * vm/wasm/vm-node.js：ホストの関数 `repl.readLine prompt`（Node.js の readline で 1 行読む。履歴は `~/.conjs_history`。端末でなければ偽、Ctrl-C で真、Ctrl-D で null）。端末の Stream の読み手を 1 つにした（`replOwns`）。端末の読み手が、初めの VM でなく、最後に読んだ VM に渡すようにした（`ttyVm`）。conjs/repl.se：端末なら `repl.readLine` で読み、そうでなければ標準入力から読む。
