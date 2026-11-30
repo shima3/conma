@@ -60,14 +60,14 @@ Continuation Chain (CChain):
 A Continuation Chain is an ordered sequence of CFrames representing the pending computations of the current Virtual Process.
 In a pure CPS (Continuation Passing Style) system, there is no "return" in the traditional sense; there is only "calling the next continuation."
 
-* **Structure:** A linked list of **CFrame**. Each closure contains the function code and its referencing environment.
+* **Structure:** A linked list (an LList) whose elements are **CFrame**s, the top first; an empty CChain is null. A CFrame itself has no link to the next one. Each closure contains the function code and its referencing environment.
 * **Storage:** Continuations are typically allocated on the **Heap**, not a stack. This allows them to persist even after the function that created them has finished its immediate task.
 * **Lifecycle:** A continuation exists as long as there is a reference to it. This allows for advanced control flow like non-local jumps, backtracking, or pausing/resuming Virtual Processes.
 * **Flexibility:** Because continuations are first-class objects, you can save a "chain," duplicate it, or invoke it multiple times.
 
 Continuation Frame (CFrame):
 A CFrame is a data structure that represents the state of a single function call on the CChain.
-It contains Closure, SInfo, and the next CFrame.
+It contains Closure and SInfo. It does not point to the next CFrame: the CChain, a list of CFrames, keeps their order.
 Each time a function is called, a new CFrame is pushed onto the CChain; when the function returns, its frame is popped from the CChain.
 
 null:
