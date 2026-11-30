@@ -6,6 +6,8 @@
 
 どのテストも、違いがなければ、各テストの `== 名前` の行だけを出す。`-j N` は N 個ずつ並べて流す。
 
+終了ステータスは、違いがあっても 0 のことが多い（suite の決まりは、出力の行だけ。conjs/test/compare.sh だけは、違いがあれば 1 で終わる。M4 のレビュー、shima3/conma#111）。違いがあったかを終了ステータスで知りたいとき（エージェントが流すときなど）は、CI と同じように .github/ci-suite.sh で流す：`.github/ci-suite.sh "既知の違いのテストの名前" conjs/test/run_all.sh`。見出しのほかに行があれば、そのテストの名前を出して 1 で終わり、既知の違いの名前を渡したテストの違いは、失敗にしない（下の「CI（GitHub Actions）」）。たとえば、ホストのランタイムが読み込まれず、ホストの関数がすべて ConMa 版で動いたときは、step20 (host) に違いが出るだけで、conjs/test/run_all.sh は 0 で終わる（M4 のレビュー、shima3/conma#110）。
+
 ### 先に作るもの
 
 | 作るもの | コマンド | 要るテスト |
@@ -97,3 +99,38 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 ## 申し送り
 
 次に全部流す人への申し送り。作業した人が、作業のブランチの見出し（`### m4/chan` など）の下に書いて alpha にマージし、テストの担当者は、その見出しを含む alpha を自分のブランチ（`m2/test` など。機械と `test`）で全部流して確かめたら、その見出しの行を消して記録（docs/dev/TESTS-RECORD-ja.md）の行を足す（docs/dev/CONTRIBUTING.md の「Branches and Git settings」）。見出しを書かないのは、変えたファイルがすべて文書（docs/dev/CONTRIBUTING.md の Branches の 5 の、`docs/` と `.github/` の下のファイルと、`*.md`）で、ベンチマークも頼まないブランチだけ（2026-11-21 から。設計の案など。変えたものは、コミットのメッセージと PR にある）。ほかのファイルを 1 つでも変えたブランチには、どの suite も読まないと思うファイル（`.gitignore`、見本のページなど）だけでも、見出しを書く（テストの担当者は、それも含めて全部流すので、何が変わったかを知る必要がある）。Full Bench（Full ConMa Bench、Full ConSh Bench、Full SJS Bench、Full ConJS Bench）も、ここで「ベンチマーク：」で始まる行で頼む。行には、4 つのどれか、測るコミット（7 桁。前後を比べるなら前のコミットも）、版（最適化版＋transpiled VM など）を書き、測る人は書かない。Full Bench は、ディレクトリのすべてのベンチマークを、書いた版だけで測る（すべての版で流す Full Test とは違う。版を書かなければ、表が比べるすべての版）。誰がいつ測るかはユーザーが決め、測る人は、その行を見ただけでは始めない。Full Bench でない測り直しは、変更した開発者が、ユーザーの指示を待たずに自分で測る（2026-11-18 から。それまでは、どの測り直しもここで頼んでいた）。その行は、測った人が、測ったブランチ（`m2/bench-1a2b3c4` など。機械と、測ったコミットの 7 桁）で消すまで残し（テストが済んでも消さない）、見出しは、その下の行がすべてなくなったときに消す（同じ文書の「Benchmarks」）。全部流している間に alpha に入ったブランチの見出しは、次に流すまで残す（記録には流したコミットだけを書く）。2026-11-16 までは、作業のブランチを作らずに alpha に書いていたので、見出しは alpha にした。見出しの下には「種類：」の行を書き、機能（機能を足した）、直し（直しただけ）、両方、なし（テスト、ベンチマーク、ワークフローだけ）のどれかを書く。テストの担当者は、Full Test で消す見出しのこの行を見て VERSION を上げる（2026-11-24 から。docs/dev/CONTRIBUTING.md の Versions）。
+
+### m1/host-new-error（shima3/conma#108）
+
+* 種類：両方（段階 H10b。ホストの関数の中の `new Error(...)` などの組み込みのエラーを、VM で作らずにホストで作る。直しでもある：これまでは、1 回の呼び出しの中で `throw new Error(...)` を繰り返すと、回数の 2 乗の時間がかかった。docs/dev/CONJS-HOST-PLAN.md の 40 節）。
+* sjs/include/sjs_host.se：組み込みのエラーの `new` を `$newE(P_$Error, [...])` にする。`$errP` が、プロトタイプにクラスの名前 `"$Error"` などを置く。conjs/include/conjs_class.se：`Conjs_error_class` が、記録をホストの表に `"$Error"` などの名前で置く（`Conjs_hostfn_class`）。
+* conjs/test/step20/case13.host.txt から `check` の行を消し、case13.con.js の冒頭のコメントを直した（行の数は同じ）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べた（40 節の Checked）。`new Error` のループ、conjs/bench/exceptions、起動を alpha d6d089d と交互に 3 回（40 節の Measured）。
+* M4 が流したもの（75d63f8、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10、H9b）と、新しい g1〜g8（5 つの組み込みのエラーと、いろいろな `message`、ConMa の呼び返しが投げたエラー、`Bad` とまぜて 30,000 回、`new Error` を書いていない関数がエラーを返す形）を ConMa 版と比べ、違うのは 37 節の n11 だけだった。`new Error` のループ（9,000 回）は、alpha bcafeb1 の 5.6〜5.7 秒に対して 0.17 秒。
+* 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
+
+### m1/session-a（shima3/conma#110）
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 A。ホストの関数が VM に渡るたびに、`$refresh` が受け取った写しのすべてを読み直していたのを、VM が変えた節の写しだけを読み直すようにした。渡る回数の 2 乗の時間のうち、3 つの分の 1 つが減る）。
+* vm/wasm/conma.js：セッションが、VM のメッセージが変えた節（`msg.w`）を一度ずつ覚え、`rt.changed()` が渡す。sjs/include/sjs_host.se：写しの元の節（配列の items と length、オブジェクトの props と keys も）に、symbol `$CPY` で写しを置き（`$owns`）、`$refresh` は `rt.changed()` の節の写しだけを読み直す。`$outv` が作った節も `$memo` に入れ、ConMa から戻ると、元の値そのものになる（M4 のレビューの 1。前は 2 つ目の写しになっていた）。
+* conjs/test/step20/case21 を足した（ホストで作った配列、オブジェクト、クラスのオブジェクトを ConMa が持って変え、ホストで読み直す）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べ、違うのは、前からの 2 つ（q105 の w1、q106 の n11。alpha でも同じ止まり方）だけだった。conjs/bench の 7 つと q109 を、alpha 301c4bd と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
+
+### m1/session-b（shima3/conma#112）
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 B。ホストの関数が VM に渡るたびに、セッションのすべての節をホストの側で比べていたのを、ホストが書いて印を付けた節だけを見るようにした）。
+* vm/wasm/conma.js：`rt.touchOnly()` と `rt.touch(o)`。印のないセッション（手で書いたホストの関数）は、これまでどおりすべてを比べる。フックの `sessionCheck`（vm-node.js が環境変数 `CONJS_HOST_CHECK` から置く）で、すべても比べて、印のない変更があれば `conma: rt.touch: ...` を出して止める。
+* sjs/include/sjs_host.se：`$go` が `rt.touchOnly()` にし、`$newId`、`$fillArray`、`$fillObject` が書いた節に印を付ける。`$fillArray` と `$fillObject` は、値をすべて `$outv` してから書く（途中で VM に渡ると、その後の書き込みに印がなかった。q104 の a5）。
+* conjs/test/run_all.sh：step20 (host) を `CONJS_HOST_CHECK=1` で流し、確かめるモードの行も残す（付け忘れが違いになる）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（.github/ci-suite.sh で。どれも 0）。試しのプログラム（q104〜q108）を確かめるモードで流し、`CONMA_NO_HOSTJS=1` と比べた（違うのは前からの w1 と n11 だけ）。conjs/bench の 8 つを、小さい大きさで、確かめるモードとなしで比べた。conjs/bench の 7 つと q109 を、alpha 182eb10 と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ（ページでは確かめるモードは使えない。フックを置かない）。
+
+### m1/session-c（shima3/conma#113）
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 C。ホストの関数が VM に渡るたびに、`$sync` が受け取った写しのすべてを比べていたのを、書いた写しだけを比べるようにした。m1/session-b（shima3/conma#112）の上にある）。
+* sjs/include/sjs_host.se：`$in` の写しに印 `$B` を置き、変換器のその場の書き込み（`t.name = v`、`t[u] = v`）、`$putn`、`$put`、配列の push、pop、reverse、sort が、書いた後に `$wr` で印を付けて `$dirty` に入れる。`$outv` で VM に渡したホストの値は、書いたものとして始める。`$sync` は `$dirty` だけを比べる。`CONJS_HOST_CHECK` では、ほかの写しもすべて比べ、印のない変更があれば呼び出しを止める（`$wr: a copy changed without $wr`）。`$dirty` は、`$back` と同じく呼び出しの状態（st）に持つ。
+* vm/wasm/conma.js：`rt.checkMode`（フック `sessionCheck` が真か）。
+* conjs/test/run_all.sh：step20 (host) で、`$wr` の確かめの行も残す。
+* M1 が流したもの（試しのブランチ m1/try-c1 の 71f7e09。このブランチは、その変更を 1 つのコミットにまとめたもの）：conjs/test（確かめるモードの step20 を含む）、conjs/test/compare.sh、sjs/test、consh/js/test（.github/ci-suite.sh で。どれも 0）。試しのプログラム（q104〜q108）を確かめるモードで流し、`CONMA_NO_HOSTJS=1` と比べた（違うのは前からの w1 と n11 だけ）。conjs/bench の 8 つを、小さい大きさで、確かめるモードとなしで比べた。conjs/bench の 7 つ、q109、q110 を、段 B と Proxy の形と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。push の `$wr` を外すと、確かめるモードが止めることを確かめた。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
