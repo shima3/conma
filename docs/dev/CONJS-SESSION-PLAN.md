@@ -2,7 +2,7 @@
 
 The plan of making a crossing between a host function of ConJS and the VM cost a time that does not grow with the values the call has received so far. Written by M1 on 2026-11-30 at the user's request, after stage H10b of [CONJS-HOST-PLAN.md](CONJS-HOST-PLAN.md) (its section 40, on `alpha`) found the second program that this slowness made far slower on the host than in ConMa.
 
-**State**: the user decided to build it in the order A, B, C (decision 1 of section 6, 2026-11-30). Step A is in `alpha` (shima3/conma#110). Step B is built on `m1/session-b`, with the check mode run by conjs/test (decision 3, 2026-11-30; section 4, Measured).
+**State**: the user decided to build it in the order A, B, C (decision 1 of section 6, 2026-11-30). Step A is in `alpha` (shima3/conma#110). Step B is built on `m1/session-b` (shima3/conma#112), with the check mode run by conjs/test (decision 3, 2026-11-30). Step C is built on `m1/session-c` in the way of `$wr`, which the user chose after both ways were measured (decision 2, 2026-11-30; section 4, Measured).
 
 ## 1. Why
 
@@ -110,6 +110,23 @@ M1 (as for step A), alternately with `alpha` 182eb10, which has step A:
 The check mode found one write that the plan had not listed: `$fillArray` and `$fillObject` wrote each element right after its `$outv`, and an `$outv` can cross to the VM (`$htOut` of a task made on the host, q104/a5); the crossing sent the mark and cleared it, and the writes after it had none. They now make all the values first, then write.
 
 In the check mode (`CONJS_HOST_CHECK=1`), the programs of H9 to H10b of M1 (q104 to q108) give what they give in ConMa, but for the two known stops (q105/w1, q106/n11), and conjs/bench at small sizes gives what it gives without the mode.
+
+### Measured: step C
+
+Both ways were built on trial branches from step B (M1's `m1/try-c1` and `m1/try-c2`, not pushed), passed conjs/test (with the check mode), compare.sh, sjs/test and consh/js/test, and the programs of H9 to H10b and conjs/bench in the check mode. In the way of the Proxy, a value of the host sent to the VM by `$outv` cannot be wrapped (the program holds the plain object), so `$sync` still compares those each time. M1, alternately, best of 3, user + sys; rdarr and rdobj are two programs of M1 (q110) whose host function reads, 300 times, an array of 100,000 numbers or of 20,000 objects that it received from ConMa:
+
+| Program | step B | `$wr` | Proxy |
+|---|---:|---:|---:|
+| q109, N = 1,000 | 0.58 s | 0.36 s | 0.35 s |
+| q109, N = 3,000 | 2.35 s | 0.53 s | 0.52 s |
+| q109, N = 10,000 (one round) | 27.6 s | 1.46 s | 1.42 s |
+| nbody_class 20,000,000 | 6.99 s | 6.82 s | 276.6 s |
+| dict 15,000,000 | 2.45 s | 2.56 s | 9.99 s |
+| rdarr | 0.64 s | 0.63 s | 3.61 s |
+| rdobj | 1.08 s | 1.05 s | 1.50 s |
+| strings, hof, json, exceptions, tasks | | as step B | as step B |
+
+The Proxy makes every read and write of a copy slow, and nbody_class works on copies (its System comes from ConMa). `$wr` costs about 5 % on dict (medians of 6 rounds: 2.47 s and 2.61 s), the price of looking at the mark at each write into an object made on the host; the user accepted it rather than having the translator tell the writes that may reach copies from the others (decision 2). q109 now takes a time nearly in proportion to N; the time of ConMa at N = 10,000 is 0.53 s, and what is left is the comparison of the VM (section 3, the VM).
 
 ## 5. Other ways, not chosen
 
