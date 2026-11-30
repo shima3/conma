@@ -106,11 +106,10 @@ Variable names are enclosed in double quotes. Each value is written recursively 
 ```scheme
 (__CFrame__
   (__Closure__ ...)
-  (__SInfo__ ...)
-  (__CFrame__ ...))    ; next CFrame, omitted at the end of the chain
+  (__SInfo__ ...))
 ```
 
-The next CFrame element is omitted when the CFrame is the last in the chain.
+A CFrame has no next CFrame: the order of the CFrames is kept by the CChain below.
 
 ### CChain
 
