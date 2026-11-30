@@ -2183,6 +2183,11 @@
     ;; VM へ渡った回数（$cr：呼び返し、遅い道、待つ頼み）。呼び出しの答えに付けて、Conjs_hostfn がホストを使い続けるか決める
     "let $ops = 0, $cp = 0, $cr = 0;"
     "let $memo = new Map(), $back = new Map();"
+    ;; 写しの元の節（配列の items と length、オブジェクトの props と keys も）に、その写しを置く（$CPY。段 A、docs/dev/CONJS-SESSION-PLAN.md の
+    ;; 3 節）。節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい
+    "const $CPY = Symbol('copy');"
+    "const $ow = (n, x) => { if (n !== null && typeof n === 'object') n[$CPY] = x; };"
+    "const $owns = (m, x) => { $ow(m, x); if (m.t === 'array') { $ow(m.items, x); $ow(m.length, x); } else { $ow(m.props, x); $ow(m.keys, x); } };"
     "const $newId = () => { $ids.value = $ids.value + 1; return $ids.value; };"
     "const $fromArray = (v, a) => { $cp++; a.length = 0; const n = v.length.value; for (let i = 0; i < n; i++) { const k = String(i); if (!(k in v.items)) $no(); a.push($in(v.items[k])); } };"
     "const $fromObject = (v, o) => { $cp++; for (const k of Object.keys(o)) delete o[k]; const names = (v.keys.value || []).slice().reverse(); const err = 'error' in v && $E in o; if (err && !('message' in v.props)) $no(); if (names.length !== Object.keys(v.props).length - (err ? 1 : 0)) $no(); for (const k of names) { if ($int(k) || !(k in v.props)) $no(); o[k] = $in(v.props[k]); } if (err) $msg(o, $in(v.props.message)); };"
@@ -2192,12 +2197,12 @@
     "  if (Array.isArray(v) || v instanceof rt.VmHandle) $no();"
     "  if ($memo.has(v)) return $memo.get(v);"
     "  if (v.t === 'array' && !('holes' in v) && !('frozen' in v) && !('cls' in v)) {"
-    "    const a = []; $memo.set(v, a); $fromArray(v, a); $back.set(a, { m: v, snap: a.slice() }); return a;"
+    "    const a = []; $memo.set(v, a); $fromArray(v, a); $back.set(a, { m: v, snap: a.slice() }); $owns(v, a); return a;"
     "  }"
     "  const proto = v.t !== 'object' ? undefined : !('cls' in v) ? null : $classes.get(v.cls.name);"
     "  if (proto !== undefined && !(proto !== null && 'builtin' in v.cls)) {"
     "    const o = proto === null ? $plain() : Object.create(proto); $memo.set(v, o); $fromObject(v, o);"
-    "    $back.set(o, { m: v, snap: $ents(o) }); return o;"
+    "    $back.set(o, { m: v, snap: $ents(o) }); $owns(v, o); return o;"
     "  }"
     "  const op = new $Opaque(v); $memo.set(v, op); return op;"
     "};"
@@ -2210,18 +2215,19 @@
     "  if (x instanceof $Opaque) return x.m;"
     "  if (x instanceof $HT) return $htOut(x);"
     "  const b = $back.get(x); if (b) return b.m;"
-    "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $fillArray(m, x); return m; }"
+    "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillArray(m, x); return m; }"
     "  if ($isObj(x)) {"
     "    const pr = Object.getPrototypeOf(x);"
-    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); if ($E in x) m.error = true; $back.set(x, { m, snap: null }); $fillObject(m, x); return m; }"
-    "    const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]) }); $back.set(x, { m, snap: null }); $fillObject(m, x); return m;"
+    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); if ($E in x) m.error = true; $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillObject(m, x); return m; }"
+    "    const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillObject(m, x); return m;"
     "  }"
     "  return $no();"
     "};"
     ;; ホストの配列とオブジェクトのうち、変わったものを写しに書く（後で比べるために、今の中身を覚える）
     "const $sync = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { if (b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i])) $fillArray(b.m, x); b.snap = x.slice(); } else { const now = $ents(x); if (b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1])) $fillObject(b.m, x); b.snap = $ents(x); } } };"
-    ;; 写しを、ホストの配列とオブジェクトに読み直す（VM が変えたもの）
-    "const $refresh = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } } };"
+    ;; 写しを、ホストの配列とオブジェクトに読み直す。VM が変えた節（rt.changed()）の写しだけを読む（段 A）。読み直すと items などが
+    ;; 別の節になっていることがあるので、$owns し直す
+    "const $refresh = () => { const done = new Set(); for (const n of rt.changed()) { const x = n[$CPY]; if (x === undefined || done.has(x)) continue; done.add(x); const b = $back.get(x); if (b === undefined) continue; if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } $owns(b.m, x); } };"
     ;; VM に op を頼む（Conjs_hostfn_vm）：ためた console.log の行を先に出させ、値を写しにして渡し、変わったものを読み直す。
     ;; 呼び返し（call、callm）の後は、やり直せない（$committed）。VM で投げられた例外は、$Thrown にして投げる
     ;; 一番外の文（段階 H6c）：$gio は、文の関数が置く { get: 書いた一番外の変数の値の配列, set: 使う一番外の変数に新しい値を

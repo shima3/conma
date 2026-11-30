@@ -108,3 +108,11 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べた（40 節の Checked）。`new Error` のループ、conjs/bench/exceptions、起動を alpha d6d089d と交互に 3 回（40 節の Measured）。
 * M4 が流したもの（75d63f8、指摘なし）：同じ 4 つと、前の試しのプログラム（H9、H10、H9b）と、新しい g1〜g8（5 つの組み込みのエラーと、いろいろな `message`、ConMa の呼び返しが投げたエラー、`Bad` とまぜて 30,000 回、`new Error` を書いていない関数がエラーを返す形）を ConMa 版と比べ、違うのは 37 節の n11 だけだった。`new Error` のループ（9,000 回）は、alpha bcafeb1 の 5.6〜5.7 秒に対して 0.17 秒。
 * 流していないもの：test/ と consh/test（vm/ と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
+
+### m1/session-a（shima3/conma#110）
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 A。ホストの関数が VM に渡るたびに、`$refresh` が受け取った写しのすべてを読み直していたのを、VM が変えた節の写しだけを読み直すようにした。渡る回数の 2 乗の時間のうち、3 つの分の 1 つが減る）。
+* vm/wasm/conma.js：セッションが、VM のメッセージが変えた節（`msg.w`）を一度ずつ覚え、`rt.changed()` が渡す。sjs/include/sjs_host.se：写しの元の節（配列の items と length、オブジェクトの props と keys も）に、symbol `$CPY` で写しを置き（`$owns`）、`$refresh` は `rt.changed()` の節の写しだけを読み直す。`$outv` が作った節も `$memo` に入れ、ConMa から戻ると、元の値そのものになる（M4 のレビューの 1。前は 2 つ目の写しになっていた）。
+* conjs/test/step20/case21 を足した（ホストで作った配列、オブジェクト、クラスのオブジェクトを ConMa が持って変え、ホストで読み直す）。
+* M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べ、違うのは、前からの 2 つ（q105 の w1、q106 の n11。alpha でも同じ止まり方）だけだった。conjs/bench の 7 つと q109 を、alpha 301c4bd と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
