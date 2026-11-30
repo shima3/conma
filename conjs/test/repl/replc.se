@@ -1,0 +1,91 @@
+;; ConJS の REPL の入力を変換する試し（docs/dev/CONJS-REPL-PLAN.md の段 R2）の変換器。bin/lang が、conjs/test/repl/lang.conf で使う。
+;;   main の引数: 入力のファイル（「// >」で始まる行が、次の入力の始まり）
+;; 入力をそれぞれ Repl_translate（conjs/include/conjs_repl.se）で変換し（一番外の名前の state を、次の入力に渡す）、関数
+;; Repl_in_1、Repl_in_2、... にして、1 つのプログラムにつなぐ。プログラムは、REPL（段 R3）と同じく、1 つの R で順に動かし、
+;; 入力ごとに、値を Node.js の REPL の形（Sjs_inspect）で出し、捕まえていない例外は「Uncaught 例外」と出して次の入力に進む。
+;; 段 R1（__Module_load__）ができるまで、動いているプログラムに入力のモジュールを読み込む代わりに、こうして R2 を試す
+(include "util.se")
+(include "sjs_rt.se")
+(include "sjs_lex.se")
+(include "sjs_parse.se")
+(include "sjs_gen.se")
+(include "sjs_wasm.se")
+(include "sjs_host.se")
+(include "conjs_modules.se")
+(include "conjs_async.se")
+(include "conjs_shell.se")
+(include "conjs_repl.se")
+
+(define main ,(args)
+  __Seq_get__ (,() __print_exit_error__ "usage: replc.se <file>\n") args ,(path rest)
+  __OS_open__ (,(msg) __String_concat__ "replc: " msg ,(m) __String_concat__ m "\n" ,(m) __print_exit_error__ m) path "r" ,(stream)
+  __LazyList_lines__ stream ,(lines)
+  Replc_inputs lines "" __NULL__ ,(inputs)
+  __OS_close__ __print_exit_error__ stream ,()
+  __PDict_put__ "sjs_lang" "conjs" ,()
+  ;; REPL（段 R3）と同じく、変換器をランタイムの文脈（"sjs_G"）の中で動かす：変換のエラー（Sjs_throw）は、出して終わらずに、
+  ;; 受け手（Sjs_try_catch）に渡る例外になる
+  Sjs_init ,(G)
+  __Number_fromString__ __print_exit_error__ "1" ,(one)
+  Replc_all inputs __NULL__ one "" "" ,(defs calls)
+  __String_join_lines__
+    ";; ConJS の REPL の入力をつないだもの（conjs/test/repl/replc.se）"
+    "(include \"util.se\")"
+    "(include \"conjs_rt.se\")"
+    "" ,(head)
+  __String_join_lines__
+    "(define Replc_step ,(G R f)"
+    "  Sjs_try_catch (,() f G R ,(v) Sjs_inspect v ,(s) __String_concat__ s \"\\n\" ,(s) __OS_print__ s)"
+    "    (,(e) Sjs_error_text e ,(t) __String_concat__ \"Uncaught \" t ,(m) __String_concat__ m \"\\n\" ,(m) __OS_print__ m))"
+    "(define main ,(args)"
+    "  Sjs_init ,(G)"
+    "  Conjs_argv G args ,()"
+    "  Conjs_run G (,()"
+    "  __Dict_new__ ,(R)"
+    "" ,(mid)
+  Kit_code_cat5 head defs mid calls "  __nop__) ,()\n  __nop__)\n" ,(source)
+  __OS_print__ source)
+
+;; 行の LazyList を、入力の String の LList にする（cur は今の入力、acc はそれまでの入力の逆順）
+(define Replc_inputs ,(lines cur acc)
+  __Cont_get__ ,(return)
+  __LazyList_uncons__ (,() Replc_push cur acc ,(acc) Kit_lex_reverse acc ,(l) return l) lines ,(line rest)
+  __Number_fromString__ __print_exit_error__ "0" ,(zero)
+  __String_find__ __print_exit_error__ line "// >" zero ,(at)
+  __is_null__ at ,(none)
+  __if_then_else__ none (,() __NULL__ __FALSE__) (,() __Number_is_zero__ at) ,(starts)
+  __if__ starts (,() Replc_push cur acc ,(acc) Replc_inputs rest "" acc ,(l) return l) ,()
+  __String_concat__ cur line ,(cur)
+  Replc_inputs rest cur acc)
+
+(define Replc_push ,(cur acc)
+  __Cont_get__ ,(return)
+  __String_equal__ cur "" ,(test__) __if__ test__ (,() return acc) ,()
+  __LList_cons__ cur acc)
+
+;; 入力を順に変換して、関数の定義と、それを動かす行を、defs と calls に足す
+(define Replc_all ,(inputs state n defs calls)
+  __Cont_get__ ,(return)
+  __is_null__ inputs ,(test__) __if__ test__ (,() return defs calls) ,()
+  __LList_uncons__ __print_exit_error__ inputs ,(text rest)
+  __Number_toString__ n ,(ns)
+  __String_concat__ "Repl_in_" ns ,(name)
+  ;; 変換のエラー（SyntaxError など）は、REPL と同じく、その入力が投げる例外にして、state はそのまま次の入力に渡す
+  __LList_cons__ state __NULL__ ,(kept)
+  __Ref_new__ kept ,(out)
+  Sjs_try_catch
+    (,() Repl_translate text state name ,(src next) __LList_cons__ next __NULL__ ,(l) __LList_cons__ src l ,(l) __Ref_set__ out l)
+    (,(e)
+      Sjs_error_text e ,(t)
+      Kit_code_quote t ,(q)
+      Kit_code_cat5 "(define " name " ,(G R)\n  Sjs_raise " q ")\n" ,(src)
+      __LList_cons__ src kept ,(l)
+      __Ref_set__ out l) ,()
+  __Ref_get__ out ,(l)
+  __LList_uncons__ __print_exit_error__ l ,(src l)
+  __LList_uncons__ __print_exit_error__ l ,(state l)
+  __String_concat__ defs src ,(defs)
+  Kit_code_cat4 calls "  Replc_step G R " name " ,()\n" ,(calls)
+  __Number_fromString__ __print_exit_error__ "1" ,(one)
+  __Number_add__ n one ,(n)
+  Replc_all rest state n defs calls)

@@ -8,6 +8,10 @@ do
   echo "== ${t%/}"
   bash run_case.sh ${t%/}
 done
+# REPL の入力の変換（docs/dev/CONJS-REPL-PLAN.md の段 R2）：repl/case*.repl.js の入力を、repl/replc.se が 1 つのプログラムにつないで
+# 動かし、入力ごとの値と例外を repl/case*.log と比べる（段 R1 の __Module_load__ ができるまでの形）
+echo "== repl"
+../../bin/lang-test repl repl
 # 待つ呼び出しのライブラリ（conjs/include/conjs_lib.se。4.4 節、段階 P5）が使うホストの関数と機能の名前が、docs/PRIMITIVES.md に
 # あることを確かめる（知らない名前は黙って onError や偽になり、書き間違いと区別できないため。test/fast16 と同じ）
 for name in $(grep -o '"[a-z]*\.[a-z_]*"' ../include/conjs_lib.se | tr -d '"' | grep -v '^fs\.' | sort -u) $(grep -o '__Feature_available__ "[a-z]*"' ../include/conjs_lib.se | sed 's/.*"\(.*\)"/\1/' | sort -u)
