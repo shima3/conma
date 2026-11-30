@@ -117,7 +117,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test。試しのプログラム（q104〜q108）を `CONMA_NO_HOSTJS=1` と比べ、違うのは、前からの 2 つ（q105 の w1、q106 の n11。alpha でも同じ止まり方）だけだった。conjs/bench の 7 つと q109 を、alpha 301c4bd と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
 * 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
 
-### m1/session-b
+### m1/session-b（shima3/conma#112）
 
 * 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 B。ホストの関数が VM に渡るたびに、セッションのすべての節をホストの側で比べていたのを、ホストが書いて印を付けた節だけを見るようにした）。
 * vm/wasm/conma.js：`rt.touchOnly()` と `rt.touch(o)`。印のないセッション（手で書いたホストの関数）は、これまでどおりすべてを比べる。フックの `sessionCheck`（vm-node.js が環境変数 `CONJS_HOST_CHECK` から置く）で、すべても比べて、印のない変更があれば `conma: rt.touch: ...` を出して止める。
