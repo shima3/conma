@@ -1,0 +1,6 @@
+__Module_load__: no global "Nope" in the program
+__Module_load__: the module defines no main
+__Module_load__: link: not a module
+__Module_load__: expected String text, got null
+done
+exit: 0

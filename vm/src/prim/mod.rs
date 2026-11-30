@@ -18,6 +18,7 @@ pub(crate) mod jsfn;
 mod wasm;
 pub mod wasm_asm;
 pub mod lazy;
+mod load;
 pub mod llist;
 pub mod number;
 mod process;
@@ -172,6 +173,7 @@ prims! {
     "__JS_fn_compile__"    => "prim_JS_fn_compile", jsfn::compile;
     "__JS_fn_call__"       => "prim_JS_fn_call", jsfn::call;
     "__JS_fn_resume__"     => "prim_JS_fn_resume", jsfn::resume;
+    "__Module_load__"      => "prim_Module_load", load::load;
     "__Feature_available__" => "prim_Feature_available", js::feature_available;
     "__Host_call__"        => "prim_Host_call", host::call;
     "__Host_start__"       => "prim_Host_start", host::start;

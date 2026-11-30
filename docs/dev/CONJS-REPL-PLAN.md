@@ -2,7 +2,7 @@
 
 The plan of a read-eval-print loop (REPL) for ConJS: `conjs/conjs` without a file reads a statement or an expression at a time from the terminal, runs it at once, prints the value of an expression, and keeps the names declared at the top level for the inputs that follow. Written by M1 on 2026-11-30 at the user's request.
 
-**State**: a design, for review and for the user to decide (section 7). Nothing is built.
+**State**: the user decided to build it (decision 1, 2026-11-30), M1 building R1 and I7 R2. R1 is built on `m1/repl-r1`.
 
 ## 1. Why there is none
 
@@ -45,7 +45,7 @@ As the REPL of Node.js: the value of an input that is an expression statement is
 
 ### R1: the VM loads a module while it runs
 
-A primitive of extended ConMa, `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it of a source without include lines, so that the names it uses and does not define are Undefined, as in the program module of bin/lang); the VM links it to the running program, adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). The rule of linking differs from that of `link` (vm/src/link.rs), which makes a name that both modules define an error (I7's review of shima3/conma#114: every input defines `main`, and so does the REPL itself):
+A primitive that every VM has (no feature of extended ConMa nor of a platform, as the `__OS_` primitives), `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it of a source without include lines, so that the names it uses and does not define are Undefined, as in the program module of bin/lang); the VM links it to the running program, adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). The rule of linking differs from that of `link` (vm/src/link.rs), which makes a name that both modules define an error (I7's review of shima3/conma#114: every input defines `main`, and so does the REPL itself):
 
 * a name that the new module **defines** always gets a new GID after the last one, `main` too, at each input;
 * a name that it **uses without defining** (Undefined) refers to the global of that name in the running program, and is an error (by `onError`) if the running program has none;
@@ -54,8 +54,8 @@ A primitive of extended ConMa, `__Module_load__ onError text ,(main)`: `text` is
 It needs the names of the running program, which the module text has and the `GVEnv` does not keep today: `load_module` would keep the map from names to GIDs (`build_name_index` makes it already) beside the `GVEnv`.
 
 * ConJS runs on the wasm VM only (stage P10, conjs/lang.conf), so the REPL does too, and only the wasm VM needs the primitive (the user's remark, 2026-11-30). The wasm VM is the Rust code of vm/src built for wasm32, so the primitive is written once in vm/src, and the native Rust VM (and the transpiled VM, which runs the new code in its interpreter) has it as well with no more work; keeping it from them would take work, not save it. The Python VM (vm/python) gets only the stub that calls `onError` with `__Module_load__: not available`, as its `__JS_fn_compile__` does.
-* Tests: conjs/test, a new step on the wasm VM (as the rest of conjs/test): a program loads a module that calls one of its functions and defines one, calls it, loads a second module that uses the first, loads two modules that both define `main` (and gets each its own), and gets an error for a module that does not parse and for an Undefined name that the program does not have. The program is ConMa code driven from a ConJS case through a small function of the runtime, or a ConMa program run by the wasm VM directly, whichever the step of conjs/test can run (to be settled when R1 is built).
-* docs/PRIMITIVES.md and docs/SPEC.md say what it does.
+* Tests: test/fast23 (Step 52 of docs/dev/ROADMAP.md), as the core tests of other primitives, on the Rust, wasm and transpiled VMs, with logs of its own for the Python VM (`caseN.python.log`, as test/fast10): a program loads a module that calls one of its functions and defines one, loads it again (each load its own `main`, and the first still works), loads a module that uses primitives, and gets an error for a module that does not parse, for an Undefined name that the program does not have, and for a module without `main`. (The plan first put them in conjs/test; as the program is ConMa, not ConJS, they went where the other primitives are tested.)
+* docs/PRIMITIVES.md and Step 52 of docs/dev/ROADMAP.md say what it does.
 
 ### R2: the translator translates one input of a REPL
 

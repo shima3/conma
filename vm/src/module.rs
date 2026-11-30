@@ -18,6 +18,9 @@ pub struct GVEnv {
     /// The Functions of the module not read yet (parse_module), read and compiled when their
     /// global variable is first looked up.
     pub lazy: RefCell<Option<LazyFuncs>>,
+    /// The GID of each named global of the module, for linking a module loaded while the
+    /// program runs (__Module_load__, load_into).
+    pub names: RefCell<HashMap<String, usize>>,
 }
 
 impl GVEnv {
@@ -829,8 +832,9 @@ fn check_features(module: &Sexp) -> Result<(), String> {
 
 fn load_module_inner(module: &Sexp, lazy: Option<LazyFuncs>) -> Result<Rc<GVEnv>, String> {
     check_features(module)?;
-    let gvenv = crate::gc::new_gvenv(GVEnv { vals: RefCell::new(Vec::new()), transpiled: RefCell::new(None), lazy: RefCell::new(None) });
+    let gvenv = crate::gc::new_gvenv(GVEnv { vals: RefCell::new(Vec::new()), transpiled: RefCell::new(None), lazy: RefCell::new(None), names: RefCell::new(HashMap::new()) });
     let mut vals: Vec<Option<Value>> = Vec::new();
+    let mut names: HashMap<String, usize> = HashMap::new();
     if let Some(l) = module.as_list() {
         for item in l.iter().skip(2) {
             if item.tag() != Some("G") {
@@ -842,24 +846,11 @@ fn load_module_inner(module: &Sexp, lazy: Option<LazyFuncs>) -> Result<Rc<GVEnv>
                 None => return Err(format!("bad GID in {}", crate::sexp::to_string(item))),
             };
             let name = il.get(2).and_then(|a| a.as_atom()).map(unquote).unwrap_or("");
+            if !name.is_empty() {
+                names.insert(name.to_string(), gid);
+            }
             let left = lazy.as_ref().is_some_and(|l| matches!(l.spans.get(gid), Some(Some(_))));
-            let val = match il.get(3) {
-                _ if left => None,
-                None => prim::lookup(name).map(Value::Prim),
-                Some(v) if v.as_atom() == Some("Undefined") => prim::lookup(name).map(Value::Prim),
-                Some(v) => match v.tag() {
-                    Some("Function") => Some(make_closure(&frame_chain(compile_function(v)), &None, Some(&gvenv))),
-                    Some("Null") => Some(Value::Null),
-                    Some("PrimFunc") => {
-                        let pname = v.as_list().unwrap().get(1).and_then(|a| a.as_atom()).map(unquote).unwrap_or("");
-                        match prim::lookup_pyname(pname) {
-                            Some(p) => Some(Value::Prim(p)),
-                            None => return Err(format!("Primitive not implemented: {}", pname)),
-                        }
-                    }
-                    _ => Some(Value::Raw(v.clone())),
-                },
-            };
+            let val = if left { None } else { global_value(il.get(3), name, &gvenv)? };
             if vals.len() <= gid {
                 vals.resize(gid + 1, None);
             }
@@ -869,7 +860,98 @@ fn load_module_inner(module: &Sexp, lazy: Option<LazyFuncs>) -> Result<Rc<GVEnv>
     mark_fast(module, &vals);
     *gvenv.vals.borrow_mut() = vals;
     *gvenv.lazy.borrow_mut() = lazy;
+    *gvenv.names.borrow_mut() = names;
     Ok(gvenv)
+}
+
+/// The value of a global named name whose item has the value v (None: no value, or Undefined).
+fn global_value(v: Option<&Sexp>, name: &str, gvenv: &Rc<GVEnv>) -> Result<Option<Value>, String> {
+    Ok(match v {
+        None => prim::lookup(name).map(Value::Prim),
+        Some(v) if v.as_atom() == Some("Undefined") => prim::lookup(name).map(Value::Prim),
+        Some(v) => match v.tag() {
+            Some("Function") => Some(make_closure(&frame_chain(compile_function(v)), &None, Some(gvenv))),
+            Some("Null") => Some(Value::Null),
+            Some("PrimFunc") => {
+                let pname = v.as_list().unwrap().get(1).and_then(|a| a.as_atom()).map(unquote).unwrap_or("");
+                match prim::lookup_pyname(pname) {
+                    Some(p) => Some(Value::Prim(p)),
+                    None => return Err(format!("Primitive not implemented: {}", pname)),
+                }
+            }
+            _ => Some(Value::Raw(v.clone())),
+        },
+    })
+}
+
+/// Load the module text (as `conma build` writes it) into the running program whose globals are in
+/// gvenv, and give the value of its global `main` (__Module_load__; R1 of docs/dev/CONJS-REPL-PLAN.md).
+/// Unlike link (vm/src/link.rs), which makes a name that both modules define an error: a name the
+/// module defines always gets a new GID after the last one (`main` too, at each load), and a name it
+/// uses without defining (Undefined) refers to the global of that name in gvenv, or, if gvenv has
+/// none, to the primitive of that name in a new GID; any other is an error. The names of gvenv are
+/// not changed, so that a later module never refers to a global that an earlier loaded one defined.
+pub fn load_into(gvenv: &Rc<GVEnv>, text: &str) -> Result<Value, String> {
+    let p = crate::link::parse(text)?;
+    let mut next = gvenv.vals.borrow().len();
+    let mut map: HashMap<usize, usize> = HashMap::new();
+    // the globals that get new GIDs: (new GID, name, value text, defined)
+    let mut new: Vec<(usize, &str, &str, bool)> = Vec::new();
+    {
+        let names = gvenv.names.borrow();
+        for g in &p.globals {
+            let name = unquote(g.name);
+            let defined = g.value != "Undefined";
+            if !defined {
+                if let Some(&id) = names.get(name) {
+                    map.insert(g.id, id);
+                    continue;
+                }
+                if prim::lookup(name).is_none() {
+                    return Err(format!("no global {} in the program", g.name));
+                }
+            }
+            map.insert(g.id, next);
+            new.push((next, g.name, g.value, defined));
+            next += 1;
+        }
+    }
+    // a module of the new globals alone, renumbered, to read and check as load_module does
+    let mut t = String::from("(Module");
+    for tag in ["F", "Uses", "Platform"] {
+        if let Some(h) = p.heads.get(tag) {
+            t.push(' ');
+            t.push_str(h);
+        }
+    }
+    for (id, name, value, _) in &new {
+        t.push_str(&format!(" (G {} {} {})", id, name, crate::link::renumber(value, &map)));
+    }
+    t.push(')');
+    let module = crate::sexp::parse(&t)?;
+    check_features(&module)?;
+    let items: Vec<Sexp> = module.as_list().map(|l| l.iter().skip(1).filter(|i| i.tag() == Some("G")).cloned().collect()).unwrap_or_default();
+    let mut main = None;
+    let mut added: Vec<(usize, Option<Value>)> = Vec::new();
+    for (item, (id, name, _, defined)) in items.iter().zip(new.iter()) {
+        let il = item.as_list().unwrap();
+        let name = unquote(name);
+        let val = if *defined { global_value(il.get(3), name, gvenv)? } else { prim::lookup(name).map(Value::Prim) };
+        if *defined && name == "main" {
+            main = val.clone();
+        }
+        added.push((*id, val));
+    }
+    {
+        let mut vals = gvenv.vals.borrow_mut();
+        for (id, val) in added {
+            if vals.len() <= id {
+                vals.resize(id + 1, None);
+            }
+            vals[id] = val;
+        }
+    }
+    main.ok_or_else(|| "the module defines no main".to_string())
 }
 
 /// BodyDef::fast of the Body of __LazyList_force__ of include/util.se.

@@ -73,7 +73,7 @@ fn items(text: &str) -> Result<Vec<&str>, String> {
 }
 
 /// The String literals of an item, as they are written.
-fn strings(item: &str) -> Vec<&str> {
+pub(crate) fn strings(item: &str) -> Vec<&str> {
     let b = item.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -94,10 +94,10 @@ fn strings(item: &str) -> Vec<&str> {
     out
 }
 
-struct Global<'a> {
-    id: usize,
-    name: &'a str,
-    value: &'a str,
+pub(crate) struct Global<'a> {
+    pub id: usize,
+    pub name: &'a str,
+    pub value: &'a str,
 }
 
 /// (G id "name" value): the id, the name as written and the value.
@@ -111,12 +111,12 @@ fn global(item: &str) -> Result<Global<'_>, String> {
     Ok(Global { id, name, value })
 }
 
-struct Parsed<'a> {
-    heads: HashMap<&'a str, &'a str>,
-    globals: Vec<Global<'a>>,
+pub(crate) struct Parsed<'a> {
+    pub heads: HashMap<&'a str, &'a str>,
+    pub globals: Vec<Global<'a>>,
 }
 
-fn parse(text: &str) -> Result<Parsed<'_>, String> {
+pub(crate) fn parse(text: &str) -> Result<Parsed<'_>, String> {
     let mut heads = HashMap::new();
     let mut globals = Vec::new();
     for it in items(text)? {
@@ -131,7 +131,7 @@ fn parse(text: &str) -> Result<Parsed<'_>, String> {
 }
 
 /// value with each reference (G n) outside String literals renumbered by map.
-fn renumber(value: &str, map: &HashMap<usize, usize>) -> String {
+pub(crate) fn renumber(value: &str, map: &HashMap<usize, usize>) -> String {
     let b = value.as_bytes();
     let mut out = String::with_capacity(value.len() + 16);
     let mut i = 0;
