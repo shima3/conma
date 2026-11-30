@@ -43,9 +43,9 @@ As the REPL of Node.js: the value of an input that is an expression statement is
 
 A primitive of extended ConMa, `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it) whose globals may name the globals of the running program; the VM links its names against those of the module that is running (as `link` does before a run: a name already there refers to that global, a new name gets the next GID), adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). It needs the names of the running program, which the module text has and the `GVEnv` does not keep today: `load_module` would keep the map from names to GIDs (`build_name_index` makes it already) beside the `GVEnv`.
 
-* Every VM that runs ConJS needs it: the Rust VM (vm/src, which the wasm VM shares) and the Python VM (vm/python). The transpiled VM runs the new code in its interpreter (the code was not transpiled), as it does for any function without transpiled code.
+* ConJS runs on the wasm VM only (stage P10, conjs/lang.conf), so the REPL does too, and only the wasm VM needs the primitive (the user's remark, 2026-11-30). The wasm VM is the Rust code of vm/src built for wasm32, so the primitive is written once in vm/src, and the native Rust VM (and the transpiled VM, which runs the new code in its interpreter) has it as well with no more work; keeping it from them would take work, not save it. The Python VM (vm/python) gets only the stub that calls `onError` with `__Module_load__: not available`, as its `__JS_fn_compile__` does.
 * A global defined again (an input that declares `function f` a second time) gets a new GID and the old code keeps the old one; the translator (R2) avoids it by keeping the top-level names in a table instead.
-* Tests: test/ (a step of the core tests, on the Rust, wasm, Python and transpiled VMs): a program loads a module that calls one of its functions and defines one, calls it, loads a second module that uses the first, and gets an error for a module that does not parse and for a global it cannot link.
+* Tests: conjs/test, a new step on the wasm VM (as the rest of conjs/test): a program loads a module that calls one of its functions and defines one, calls it, loads a second module that uses the first, and gets an error for a module that does not parse and for a global it cannot link. The program is ConMa code driven from a ConJS case through a small function of the runtime, or a ConMa program run by the wasm VM directly, whichever the step of conjs/test can run (to be settled when R1 is built).
 * docs/PRIMITIVES.md and docs/SPEC.md say what it does.
 
 ### R2: the translator translates one input of a REPL
@@ -74,7 +74,7 @@ The module of the REPL is large (the translator, the frontend and the runtime) b
 
 ## 4. Order and size
 
-R1, then R2, then R3 and R4 together, each on its own branch and pull request. R1 changes the VM (vm/src, vm/python): it needs the tests of every VM, a Full Test, and the Full ConMa Bench to show that loading programs did not get slower (the map from names to GIDs is made once per program). R2 changes the translator: every log of conjs/test and sjs/test must stay the same. R1 and R2 do not depend on each other and could be built at the same time by two machines; R3 needs both.
+R1, then R2, then R3 and R4 together, each on its own branch and pull request. R1 changes the VM (vm/src, and the stub in vm/python): it needs the tests of every VM, a Full Test, and the Full ConMa Bench to show that loading programs did not get slower (the map from names to GIDs is made once per program). R2 changes the translator: every log of conjs/test and sjs/test must stay the same. R1 and R2 do not depend on each other and could be built at the same time by two machines; R3 needs both.
 
 ## 5. Host functions, later
 
@@ -83,7 +83,7 @@ On the wasm VM, the functions of a file run on the JavaScript of the host (CONJS
 ## 6. Other ways, not chosen
 
 * **Running everything again** (a driver outside the VM keeps the inputs so far, and runs them all as one file at each new input, showing only the new output): no change to the VM or the translator, but every input runs again, so writes to files, reads of input, `Math.random`, the time and long computations go wrong or get slow, and each input takes a whole translation and start (0.3 s or more). It could be a trial, not a REPL.
-* **A driver in Node.js** (as bin/lang.cjs: Node.js reads the lines, runs the translator and `conma build` as other processes, and gives the built module to the VM running in the same process): it works only with the wasm VM on Node.js, and the REPL would differ by VM; R3 runs on every VM.
+* **A driver in Node.js** (as bin/lang.cjs: Node.js reads the lines, runs the translator and `conma build` as other processes, and gives the built module to the VM running in the same process): it still needs R1 to hand the module to the running VM, and it runs two VMs and a process for each input, where R3 runs one VM that translates, builds and loads in one process.
 * **Translating each input into code of the host** (JavaScript run by the engine of Node.js): it would not be ConJS, whose meaning is that of ConMa (CONJS-HOST-PLAN.md, section 5).
 
 ## 7. What the user is to decide
@@ -92,4 +92,3 @@ On the wasm VM, the functions of a file run on the JavaScript of the host (CONJS
 2. The first version without `import` and without host functions (section 5).
 3. A top-level name declared again in a later input (`let x` or `const x` after an earlier `let x`): a SyntaxError, as in one file, or a new declaration that replaces the old one, which is handier when trying things.
 4. How to start it: `conjs/conjs` without a file, `conjs/conjs --repl`, or both.
-5. Whether the Python VM gets `__Module_load__` too (conjs/test does not run on it since stage P10, but test/ does).
