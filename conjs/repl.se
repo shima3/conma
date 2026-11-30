@@ -1,0 +1,169 @@
+;; ConJS の対話モード（REPL。docs/dev/CONJS-REPL-PLAN.md の段 R3）：conjs/conjs をファイルなしで起動すると、bin/lang が、これを
+;; 動かす（conjs/lang.conf の repl）。1 つの入力（文か式）を読み、変換し（段 R2 の Sjs_translate_repl）、フロントエンドで
+;; モジュールにし、動いているこのプログラムに読み込み（段 R1 の __Module_load__）、その main を呼んで、値を Node.js の REPL の形で
+;; 出す。一番外の名前は、REPL の Dict R に置いたまま、次の入力に渡す。
+;;
+;; * 入力：プロンプト "> " を出して、標準入力から 1 行読む。括弧やブロック、テンプレートが閉じていなければ（変換器が、入力が早く
+;;   終わったと言えば）、"... " を出して次の行を足す。".exit" か入力の終わり（Ctrl-D）で終わる。
+;; * 値：入力の値を Sjs_inspect（console.log が配列の中の値を出す形。文字列は引用符付き）で出す。捕まえていない例外は
+;;   "Uncaught 例外" と出し、名前はそのままで次の入力に進む。変換のエラー（SyntaxError）も同じ。
+;; * state（一番外の名前 → const か）は、モジュールを読み込めて main を呼んだ後に、新しいものに替える（main が例外を投げても。
+;;   計画の R3 の 3）。変換できないとき、読み込めないときは、前のまま。
+;; * 最初の版は、import とホストの関数なし（計画の 7 節の 2）。行の編集（Node.js の readline。計画の R3 の「Reading the lines
+;;   on Node.js」）と、入力を動かしている間の Ctrl-C は、まだない。
+(include "util.se")
+(include "conjs_rt.se")
+;; 変換器（conjs/conjsc.se と同じ部品と、REPL の入力の変換）
+(include "sjs_lex.se")
+(include "sjs_parse.se")
+(include "sjs_gen.se")
+(include "sjs_wasm.se")
+(include "sjs_host.se")
+(include "conjs_modules.se")
+(include "conjs_async.se")
+(include "conjs_shell.se")
+(include "conjs_repl.se")
+;; フロントエンド（include/frontend.se と同じ部品）：ConMa のソースを、モジュールの 1 行の S 式にする
+(include "includer.se")
+(include "resolver.se")
+
+(define main ,(args)
+  __PDict_put__ "sjs_lang" "conjs" ,()
+  ;; 変換器もランタイムの文脈の中で動かす：変換のエラー（Sjs_throw）は、出して終わらずに、受け手に渡る例外になる
+  Sjs_init ,(G)
+  Conjs_argv G args ,()
+  Conjs_run G (,()
+    __Dict_new__ ,(R)
+    Repl_loop G R __NULL__) ,()
+  __nop__)
+
+;; 入力を読んで動かすことを、入力が終わるまで繰り返す
+(define Repl_loop ,(G R state)
+  __Cont_get__ ,(return)
+  Repl_read "> " ,(line)
+  __is_null__ line ,(test__) __if__ test__ return ,()
+  Repl_more line ,(text)
+  __is_null__ text ,(test__) __if__ test__ return ,()
+  Repl_chomp text ,(t)
+  __String_equal__ t ".exit" ,(test__) __if__ test__ return ,()
+  __String_equal__ t "" ,(test__) __if__ test__ (,() Repl_loop G R state ,() return) ,()
+  Repl_eval G R state text ,(state)
+  Repl_loop G R state)
+
+;; text の終わりの改行（\n か \r\n）を除いたもの
+(define Repl_chomp ,(text)
+  __Cont_get__ ,(return)
+  __String_length__ text ,(n)
+  __Number_is_zero__ n ,(test__) __if__ test__ (,() return text) ,()
+  __Number_fromString__ __print_exit_error__ "1" ,(one)
+  __Number_subtract__ n one ,(m)
+  __String_substring__ __print_exit_error__ text m n ,(last)
+  __String_equal__ last "\n" ,(test__) __unless__ test__ (,() return text) ,()
+  __Number_fromString__ __print_exit_error__ "0" ,(zero)
+  __String_substring__ __print_exit_error__ text zero m ,(text)
+  __String_length__ text ,(n)
+  __Number_is_zero__ n ,(test__) __if__ test__ (,() return text) ,()
+  __Number_subtract__ n one ,(m)
+  __String_substring__ __print_exit_error__ text m n ,(last)
+  __String_equal__ last "\r" ,(test__) __unless__ test__ (,() return text) ,()
+  __String_substring__ __print_exit_error__ text zero m)
+
+;; プロンプトを出し、標準入力の次の行を返す（改行を含めて）。入力が終わっていれば __NULL__
+;; （onEmpty は __stdin_read__ の中の継続で呼ばれるので、return で出る）
+(define Repl_read ,(prompt)
+  __Cont_get__ ,(return)
+  __OS_print__ prompt ,()
+  __stdin_read__ (,() __OS_print__ "\n" ,() return __NULL__))
+
+;; text が早く終わる入力なら、行を足していく。足している途中で入力が終われば __NULL__
+(define Repl_more ,(text)
+  __Cont_get__ ,(return)
+  Repl_incomplete text ,(test__) __unless__ test__ (,() return text) ,()
+  Repl_read "... " ,(line)
+  __is_null__ line ,(test__) __if__ test__ (,() return __NULL__) ,()
+  __String_concat__ text line ,(text)
+  Repl_more text)
+
+;; text を変換すると、入力が早く終わったという SyntaxError になるか（閉じていない括弧、ブロック、テンプレート）
+(define Repl_incomplete ,(text)
+  __Cont_get__ ,(return)
+  __Ref_new__ __FALSE__ ,(out)
+  Sjs_try_catch
+    (,() Sjs_parse_file text "repl" ,(program) __NULL__ __NULL__)
+    (,(e)
+      Sjs_error_text e ,(m)
+      ;; "unexpected end of the expression"、"... the end"（Kit_parse_describe）、"unterminated template literal (or block)"
+      Repl_has m "end of the expression" ,(a)
+      Repl_has m "the end" ,(b)
+      Repl_has m "unterminated template literal" ,(c)
+      __or__ a b ,(ab)
+      __or__ ab c ,(early)
+      __Ref_set__ out early) ,()
+  __Ref_get__ out)
+
+(define Repl_has ,(s part)
+  __Number_fromString__ __print_exit_error__ "0" ,(zero)
+  __String_find__ __print_exit_error__ s part zero ,(at)
+  __is_null__ at ,(none)
+  __not__ none)
+
+;; 1 つの入力を、変換し、モジュールにし、読み込んで動かし、値か例外を出す。次の state を返す
+(define Repl_eval ,(G R state text)
+  __Cont_get__ ,(return)
+  __Ref_new__ __NULL__ ,(out)
+  Sjs_try_catch
+    (,() Sjs_translate_repl text state ,(src next) __LList_cons__ next __NULL__ ,(l) __LList_cons__ src l ,(l) __Ref_set__ out l)
+    (,(e) Repl_uncaught e) ,()
+  __Ref_get__ out ,(l)
+  __is_null__ l ,(test__) __if__ test__ (,() return state) ,()
+  __LList_uncons__ __print_exit_error__ l ,(src l)
+  __LList_uncons__ __print_exit_error__ l ,(next l)
+  Repl_build src ,(module)
+  __is_null__ module ,(test__) __if__ test__ (,() return state) ,()
+  __Module_load__ (,(m) Repl_internal m ,() return state) module ,(main)
+  Sjs_try_catch
+    (,() main G R ,(v) Sjs_inspect v ,(s) __String_concat__ s "\n" ,(s) __OS_print__ s)
+    (,(e) Repl_uncaught e) ,()
+  __NULL__ next)
+
+(define Repl_uncaught ,(e)
+  Sjs_error_text e ,(t)
+  __String_concat__ "Uncaught " t ,(t)
+  __String_concat__ t "\n" ,(t)
+  __OS_print__ t)
+
+;; REPL そのものの誤り（変換器の作ったソースを、フロントエンドや VM が受け付けない）：出して、次の入力に進む
+(define Repl_internal ,(m)
+  __String_concat__ "conjs: repl: " m ,(t)
+  __String_concat__ t "\n" ,(t)
+  __OS_print_error__ t)
+
+;; ConMa のソース src を、フロントエンドでモジュール（1 行の S 式）にする（include の行はないので、ファイルは読まない）。
+;; できなければ、出して __NULL__
+(define Repl_build ,(src)
+  __Cont_get__ ,(return)
+  __CChain_get__ ,(cc)
+  __NULL__ (,(msg) __CChain_set__ cc ,() Repl_internal msg ,() return __NULL__) ,(fail)
+  __Lexer_main__ "repl" (,(sink) Repl_feed src sink) ,(tokens)
+  __CommentRemover_main__ tokens ,(tokens)
+  __Parser_main__ (,(msg) __String_concat__ "SyntaxError: " msg ,(msg) fail msg) "repl" tokens ,(program)
+  __LList_cons__ program __NULL__ ,(programs)
+  __Resolver_main__ programs ,(module)
+  __AST_toSexp__ module)
+
+;; text を 1 行ずつ（改行を含めて）sink に渡し、最後の sink を返す（__Stream_lines__ と同じ）
+(define Repl_feed ,(text sink)
+  __Cont_get__ ,(return)
+  __Number_fromString__ __print_exit_error__ "0" ,(zero)
+  __String_find__ __print_exit_error__ text "\n" zero ,(at)
+  __is_null__ at ,(test__) __if__ test__
+    (,()
+      __String_equal__ text "" ,(test__) __if__ test__ (,() return sink) ,()
+      sink text ,(sink) return sink) ,()
+  __Number_fromString__ __print_exit_error__ "1" ,(one)
+  __Number_add__ at one ,(end)
+  __String_substring__ __print_exit_error__ text zero end ,(line)
+  __String_length__ text ,(n)
+  __String_substring__ __print_exit_error__ text end n ,(rest)
+  sink line ,(sink)
+  Repl_feed rest sink)

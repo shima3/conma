@@ -1,0 +1,14 @@
+> 3
+> '1'
+> 1
+> { a: 1, b: [ 1, 'x' ] }
+> undefined
+> null
+> hi [ 1, 'a' ]
+undefined
+> undefined
+> [ 1, 2, 3 ]
+> Uncaught Error: no
+> Uncaught SyntaxError: unexpected ')'
+> 3
+> exit: 0
