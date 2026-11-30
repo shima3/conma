@@ -20,6 +20,7 @@ const path = require("path");
 const childProcess = require("child_process");
 const os = require("os");
 const tty = require("tty");
+const readline = require("readline");
 const ConMaVM = require("./conma.js");
 const { serverHost } = require("./host/server.js");
 const { shellHost } = require("./host/shell.js");
@@ -249,13 +250,20 @@ let reading = false;
 // A terminal is read through a tty.ReadStream, not fs.read (2026-11-25): fs.read waits in a thread of
 // libuv's pool, and process.exit joins those threads, so a program that ended while the read waited
 // for a key did not end until the next key (stars-term.con.js after Escape, PLATFORM-PLAN 4.13 5).
-// libuv reads a terminal without a thread. Not on Windows, where it has not been tried.
+// libuv reads a terminal without a thread. On Windows too from 2026-11-30 (a console; readInputAsync).
 let ttyIn = null;
+// The one reader of a terminal at fd 0 (docs/dev/CONJS-REPL-PLAN.md, R3, Reading the lines on Node.js): the VM while it
+// reads (readTtyAsync), or readline while repl.readLine waits (replOwns), never both
+let replOwns = false;
+// the VM that the last readTtyAsync reads for (the listeners are made once)
+let ttyVm = null;
 function readTtyAsync(vm) {
+  ttyVm = vm;
   if (!ttyIn) {
     ttyIn = new tty.ReadStream(0);
     ttyIn.pause();
     const done = (bytes) => {
+      if (replOwns) return;
       if (!reading) {
         if (bytes) ttyIn.unshift(bytes); // keep it for the next read
         return;
@@ -263,9 +271,9 @@ function readTtyAsync(vm) {
       reading = false;
       ttyIn.pause();
       if (bytes && bytes.length > 0) {
-        vm.input(new Uint8Array(bytes));
+        ttyVm.input(new Uint8Array(bytes));
       } else {
-        vm.inputEnd();
+        ttyVm.inputEnd();
         inputEnded = true;
       }
       notify();
@@ -277,12 +285,71 @@ function readTtyAsync(vm) {
   reading = true;
   ttyIn.resume();
 }
+// repl.readLine prompt (the interactive mode of ConJS, conjs/repl.se; docs/dev/CONJS-REPL-PLAN.md, R3, Reading the lines on
+// Node.js): on a terminal, read a line with readline, which gives editing and a history kept in ~/.conjs_history. It answers
+// the line (without its newline), true for Ctrl-C at the prompt (the lines typed are dropped), null at the end of the input
+// (Ctrl-D), false when the standard input is not a terminal (the REPL then reads the standard input of the VM itself), and 0
+// when the VM is reading the terminal for a task at that moment (the REPL reads this one line from the standard input too, and
+// asks again at the next prompt; I7's review of shima3/conma#120).
+// readline reads the stream of readTtyAsync, which the VM does not read meanwhile (replOwns), and is closed once the line is
+// read, so that the terminal is in its normal mode again while the input runs.
+let replHistory = null;
+const replHistoryFile = path.join(os.homedir(), ".conjs_history");
+function replReadLine(prompt) {
+  if (!tty.isatty(0)) return false;
+  if (reading) return 0;
+  if (replHistory === null) {
+    try {
+      replHistory = fs.readFileSync(replHistoryFile, "utf8").split("\n").filter((l) => l !== "").reverse().slice(0, 1000);
+    } catch (e) {
+      replHistory = [];
+    }
+  }
+  if (!ttyIn) {
+    readTtyAsync({ input() {}, inputEnd() {} }); // make the stream and its listeners
+    reading = false;
+    ttyIn.pause();
+  }
+  return new Promise((resolve) => {
+    replOwns = true;
+    const rl = readline.createInterface({ input: ttyIn, output: process.stdout, terminal: true, history: replHistory, historySize: 1000, removeHistoryDuplicates: true });
+    let answered = false;
+    const answer = (v) => {
+      if (answered) return;
+      answered = true;
+      replHistory = rl.history;
+      rl.close();
+      ttyIn.pause();
+      replOwns = false;
+      resolve(v);
+    };
+    rl.on("line", (line) => {
+      if (line.trim() !== "") {
+        try {
+          fs.appendFileSync(replHistoryFile, `${line}\n`, { mode: 0o600 });
+        } catch (e) {
+          // no history file: the history stays in memory
+        }
+      }
+      answer(line);
+    });
+    rl.on("SIGINT", () => {
+      process.stdout.write("\n");
+      answer(true);
+    });
+    rl.on("close", () => answer(null));
+    rl.setPrompt(prompt);
+    rl.prompt();
+  });
+}
 // The VM traps SIGINT (__OS_trap_interrupt__): the run loop lets events come now and then even
 // when nothing outside the VM runs, so that the handler gets Ctrl-C during a long computation
 let sigintTrapped = false;
 function readInputAsync(vm) {
   if (reading || inputEnded) return;
-  if (!windows && tty.isatty(0)) return readTtyAsync(vm);
+  // Windows too (from 2026-11-30): a console is read through the stream of readTtyAsync, so that it has one reader when
+  // repl.readLine reads it with readline (I7's review of shima3/conma#120; fs.read(0) beside it took the lines out of order)
+  if (tty.isatty(0)) return readTtyAsync(vm);
   reading = true;
   fs.read(0, inbuf, 0, inbuf.length, null, (e, n) => {
     reading = false;
@@ -623,7 +690,7 @@ async function main() {
   const server = serverHost();
   vm = ConMaVM.create(wasm, writeAll, {
     // The external commands of the command lines of ConJS (host/shell.js; docs/dev/CONJS-SHELL-PLAN.md, section 9)
-    hostFunctions: Object.assign({}, server.hostFunctions, shellHost().hostFunctions, host.hostFunctions || {}),
+    hostFunctions: Object.assign({}, server.hostFunctions, shellHost().hostFunctions, { "repl.readLine": replReadLine }, host.hostFunctions || {}),
     hostFeatures: server.hostFeatures.concat(Array.isArray(host.hostFeatures) ? host.hostFeatures : []),
     inputNeeded: readInput,
     jsDone: notify,
