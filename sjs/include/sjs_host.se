@@ -2188,7 +2188,9 @@
     "const $CPY = Symbol('copy');"
     "const $ow = (n, x) => { if (n !== null && typeof n === 'object') n[$CPY] = x; };"
     "const $owns = (m, x) => { $ow(m, x); if (m.t === 'array') { $ow(m.items, x); $ow(m.length, x); } else { $ow(m.props, x); $ow(m.keys, x); } };"
-    "const $newId = () => { $ids.value = $ids.value + 1; return $ids.value; };"
+    ;; VM の節に書いたら、rt.touch で印を付ける（$newId、$fillArray、$fillObject。$go が rt.touchOnly にするので、VM に送るのは印の
+    ;; 付いた節だけ。段 B、docs/dev/CONJS-SESSION-PLAN.md の 3 節）。付け忘れは、環境変数 CONJS_HOST_CHECK で流すと止まる
+    "const $newId = () => { $ids.value = $ids.value + 1; rt.touch($ids); return $ids.value; };"
     "const $fromArray = (v, a) => { $cp++; a.length = 0; const n = v.length.value; for (let i = 0; i < n; i++) { const k = String(i); if (!(k in v.items)) $no(); a.push($in(v.items[k])); } };"
     "const $fromObject = (v, o) => { $cp++; for (const k of Object.keys(o)) delete o[k]; const names = (v.keys.value || []).slice().reverse(); const err = 'error' in v && $E in o; if (err && !('message' in v.props)) $no(); if (names.length !== Object.keys(v.props).length - (err ? 1 : 0)) $no(); for (const k of names) { if ($int(k) || !(k in v.props)) $no(); o[k] = $in(v.props[k]); } if (err) $msg(o, $in(v.props.message)); };"
     "const $in = (v) => {"
@@ -2206,8 +2208,8 @@
     "  }"
     "  const op = new $Opaque(v); $memo.set(v, op); return op;"
     "};"
-    "const $fillArray = (m, a) => { $cp++; for (const k of Object.keys(m.items)) delete m.items[k]; for (let i = 0; i < a.length; i++) { if (!(i in a)) $no(); m.items[String(i)] = $outv(a[i]); } m.length.value = a.length; };"
-    "const $fillObject = (m, o) => { $cp++; const names = Object.keys(o); for (const k of Object.keys(m.props)) delete m.props[k]; for (const k of names) { if ($int(k)) $no(); m.props[k] = $outv(o[k]); } m.keys.value = names.slice().reverse(); if ('error' in m) { if (!$own(o, 'message')) $no(); m.props.message = $outv(o.message); } };"
+    "const $fillArray = (m, a) => { $cp++; for (const k of Object.keys(m.items)) delete m.items[k]; for (let i = 0; i < a.length; i++) { if (!(i in a)) $no(); m.items[String(i)] = $outv(a[i]); } m.length.value = a.length; rt.touch(m.items); rt.touch(m.length); };"
+    "const $fillObject = (m, o) => { $cp++; const names = Object.keys(o); for (const k of Object.keys(m.props)) delete m.props[k]; for (const k of names) { if ($int(k)) $no(); m.props[k] = $outv(o[k]); } m.keys.value = names.slice().reverse(); if ('error' in m) { if (!$own(o, 'message')) $no(); m.props.message = $outv(o.message); } rt.touch(m.props); rt.touch(m.keys); };"
     "const $outv = (x) => {"
     "  if (x === undefined) return undefined;"
     "  if (x === null) { if ($nullRef === null) $nullRef = rt.ref(undefined); return $nullRef; }"
@@ -2299,7 +2301,7 @@
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
-    "  $ep++;"
+    "  $ep++; rt.touchOnly();"
     "  const savedq = $htq, savedl = $hl, savedSt = $st; $htq = null; $hl = null; $st = st;"
     "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
     "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
