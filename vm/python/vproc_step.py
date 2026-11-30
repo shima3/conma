@@ -1107,6 +1107,21 @@ def prim_JS_fn_compile(vp, gvenv):
         return
     _prim_error(vp, on_error, f"{name}: JavaScript is not available")
 
+def prim_Module_load(vp, gvenv):
+    """__Module_load__ onError text ,(main)
+    Load a module into the running program (vm/src/prim/load.rs; R1 of docs/dev/CONJS-REPL-PLAN.md, for the
+    interactive mode of ConJS, which runs on the wasm VM only). This VM does not: after checking the argument,
+    it goes to onError."""
+    name  = "__Module_load__"
+    olist = vp["olist"]
+    if len(olist) < 2: raise VProcError(f"{name}: missing argument(s)")
+    on_error = olist.pop(0)
+    text     = olist.pop(0)
+    if value_type_name(text) != "String":
+        _prim_error(vp, on_error, f"{name}: expected String text, got {value_type_name(text)}")
+        return
+    _prim_error(vp, on_error, f"{name}: not available in this VM")
+
 def prim_JS_fn_call(vp, gvenv):
     """__JS_fn_call__ onError module name args ,(status value)
     Call a function of a module of __JS_fn_compile__ in the host of the VM for wasm32 (vm/src/prim/jsfn.rs).
@@ -3243,6 +3258,7 @@ PRIMITIVES = {
     "__JS_call__":             prim_JS_call,
     "__JS_value__":            prim_JS_value,
     "__JS_fn_compile__":       prim_JS_fn_compile,
+    "__Module_load__":         prim_Module_load,
     "__JS_fn_call__":          prim_JS_fn_call,
     "__JS_fn_resume__":        prim_JS_fn_resume,
     "__Feature_available__":   prim_Feature_available,

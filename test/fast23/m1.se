@@ -1,0 +1,7 @@
+;; A module loaded by test.se: Greet is a function of test.se
+(define Twice ,(s)
+  __String_concat__ s s)
+(define main ,(s)
+  Twice s ,(t)
+  Greet t ,(g)
+  __String_concat__ g "!")

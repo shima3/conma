@@ -1,0 +1,5 @@
+;; A module loaded by test.se: Greet is a function of test.se, and the primitives are globals it does not define
+(define main ,(s)
+  __String_length__ s ,(n)
+  __Number_toString__ n ,(ns)
+  Greet ns)

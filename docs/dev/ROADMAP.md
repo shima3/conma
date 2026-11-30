@@ -932,6 +932,16 @@ No new primitive.
 * The canvas: `vm/wasm/host/canvas.js` (feature `"canvas"`), `include/platform/canvas.se` and `include/platform/host.se` (`Host_wait`), the sample page `vm/wasm/web/canvas.html` with `canvas_demo.se`, and `vm/wasm/web/measure.sh`: on the wasm VM in Node.js, a line takes about 2.3 µs with `__Host_call__`, 0.7 µs with `canvas.draw` in batches, and 35 µs with `__JS_call__`.
 * Tests: `test/fast15` (the waiting calls, the order of `test.later`, a killed VProc, Promises on the wasm VM; the same logs on the Python, Rust and wasm VMs), `test/fast16` (the canvas library without a canvas, and on the wasm VM with a canvas that records each call; every canvas name used is in docs/PRIMITIVES.md).
 
+## Step 52: Loading a module while the program runs
+
+| Primitive | Status |
+|---|---|
+| `__Module_load__ onError text ,(main)` | implemented (the Rust VM, and the transpiled and wasm VMs built from it; the Python VM goes to `onError`) |
+
+* Goal: R1 of docs/dev/CONJS-REPL-PLAN.md (2026-11-30): the interactive mode of ConJS translates each input into a module and loads it into the program of the REPL, which keeps running.
+* The `GVEnv` of a program keeps the GID of each name (`names`, filled by `load_module`), and `load_into` of vm/src/module.rs links a module to it with the parser and the renumbering of `conma link` (vm/src/link.rs): a name the module defines gets a new GID after the last one, an Undefined one the GID of the program's global of that name, or a new one with the primitive of that name. Unlike `conma link`, which makes a name that both modules define an error, every loaded module may define `main`. The names of the program are not changed by a load.
+* Tests: `test/fast23` (a module that uses a function of the program and defines its own, loaded twice with each `main` its own; a module using primitives; the errors; on the Python VM, the errors of `onError`).
+
 ## Planned: returning without making the escape continuation
 
 Not built, and decided not to be built (2026-11-12, docs/dev/FAST-PLAN-ja.md 4.4): on the Rust VM after F5, `__Cont_get__` takes 3.2% of the steps of the optimized version of ConSh in consh/bench 02_for_seq_100000 (renamed to `02_for_seq` on 2026-11-17) (about 3% of its time at most), and only 48 of the 637 functions meet the conditions below. Moved here from docs/consh/dev/SAFEJS-PLAN-ja.md (stage B8), since it concerns ConMa and not only SJS, after the review in docs/consh/dev/SAFEJS-REVIEW-ja.md (3.1.4).

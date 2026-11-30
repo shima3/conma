@@ -2,7 +2,7 @@
 
 The plan of a read-eval-print loop (REPL) for ConJS: `conjs/conjs` without a file reads a statement or an expression at a time from the terminal, runs it at once, prints the value of an expression, and keeps the names declared at the top level for the inputs that follow. Written by M1 on 2026-11-30 at the user's request.
 
-**State**: a design. R2 is built (I7, `i7/repl-r2`, 2026-11-30), and tested by joining the inputs into one program until R1 is built; R1, R3 and R4 are not. The user chose to build R2 with a name declared again replacing the old one (section 7, 3).
+**State**: the user decided to build it (decision 1, 2026-11-30), M1 building R1 and I7 R2, and chose that a name declared again replaces the old one (section 7, 3). R2 is in `alpha` (shima3/conma#116), tested by joining the inputs into one program; R1 is built on `m1/repl-r1` (shima3/conma#115). R3 and R4 are not built.
 
 ## 1. Why there is none
 
@@ -45,17 +45,17 @@ As the REPL of Node.js: the value of an input that is an expression statement is
 
 ### R1: the VM loads a module while it runs
 
-A primitive of extended ConMa, `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it of a source without include lines, so that the names it uses and does not define are Undefined, as in the program module of bin/lang); the VM links it to the running program, adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). The rule of linking differs from that of `link` (vm/src/link.rs), which makes a name that both modules define an error (I7's review of shima3/conma#114: every input defines `main`, and so does the REPL itself):
+A primitive that every VM has (no feature of extended ConMa nor of a platform, as the `__OS_` primitives), `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it of a source without include lines, so that the names it uses and does not define are Undefined, as in the program module of bin/lang); the VM links it to the running program, adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). The rule of linking differs from that of `link` (vm/src/link.rs), which makes a name that both modules define an error (I7's review of shima3/conma#114: every input defines `main`, and so does the REPL itself):
 
 * a name that the new module **defines** always gets a new GID after the last one, `main` too, at each input;
-* a name that it **uses without defining** (Undefined) refers to the global of that name in the running program, and is an error (by `onError`) if the running program has none;
+* a name that it **uses without defining** (Undefined) refers to the global of that name in the running program, or, if the running program has none, to the primitive of that name in a new GID, and is an error (by `onError`) if it is neither (M4's review of shima3/conma#115: the plan said only the first, the primitive came with the code);
 * the map from names to GIDs of the running program is not changed by a loaded module: a later input never refers to a global that an earlier input defined, since the inputs share their top-level names through `R` (R2), not through globals.
 
 It needs the names of the running program, which the module text has and the `GVEnv` does not keep today: `load_module` would keep the map from names to GIDs (`build_name_index` makes it already) beside the `GVEnv`.
 
 * ConJS runs on the wasm VM only (stage P10, conjs/lang.conf), so the REPL does too, and only the wasm VM needs the primitive (the user's remark, 2026-11-30). The wasm VM is the Rust code of vm/src built for wasm32, so the primitive is written once in vm/src, and the native Rust VM (and the transpiled VM, which runs the new code in its interpreter) has it as well with no more work; keeping it from them would take work, not save it. The Python VM (vm/python) gets only the stub that calls `onError` with `__Module_load__: not available`, as its `__JS_fn_compile__` does.
-* Tests: conjs/test, a new step on the wasm VM (as the rest of conjs/test): a program loads a module that calls one of its functions and defines one, calls it, loads a second module that uses the first, loads two modules that both define `main` (and gets each its own), and gets an error for a module that does not parse and for an Undefined name that the program does not have. The program is ConMa code driven from a ConJS case through a small function of the runtime, or a ConMa program run by the wasm VM directly, whichever the step of conjs/test can run (to be settled when R1 is built).
-* docs/PRIMITIVES.md and docs/SPEC.md say what it does.
+* Tests: test/fast23 (Step 52 of docs/dev/ROADMAP.md), as the core tests of other primitives, on the Rust, wasm and transpiled VMs, with logs of its own for the Python VM (`caseN.python.log`, as test/fast10): a program loads a module that calls one of its functions and defines one, loads it again (each load its own `main`, and the first still works), loads a module that uses primitives, and gets an error for a module that does not parse, for an Undefined name that the program does not have, and for a module without `main`. (The plan first put them in conjs/test; as the program is ConMa, not ConJS, they went where the other primitives are tested.)
+* docs/PRIMITIVES.md and Step 52 of docs/dev/ROADMAP.md say what it does.
 
 ### R2: the translator translates one input of a REPL
 
@@ -78,6 +78,7 @@ A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (and `
 2. Translate it (R2), build it with the frontend into the text of a module, and load it (R1).
 3. Call its `main` with `G` and `R`; print the value, or the uncaught exception, and update `state`.
    * The new `state` that R2 returns is taken only once the module was loaded and its `main` called, even when `main` throws (its names are in `R` by then, since R2 puts each Ref into `R` as soon as it is made). When the input does not translate, or its module does not load (`__Module_load__` goes to `onError`), the old `state` is kept: the new one would name what the input never put into `R`, and the next input, which takes each name of `state` out of `R` with `__print_exit_error__`, would end the REPL (M1's review of shima3/conma#116).
+   * Each load adds the globals that the module defines (at least its `main`) to the program, and they stay until the REPL ends: the globals grow with the number of inputs, which a session of a person typing does not make large (M4's review of shima3/conma#115).
 
 The module of the REPL is large (the translator, the frontend and the runtime) but is made once and kept in the cache, as the translator is now; each input then costs its translation and build in the same process (to be measured: about 50 to 200 ms for a short input is expected on the Rust VM). bin/lang and bin/lang.cjs start it when no file is given, with rlwrap as consh/bin/consh does.
 

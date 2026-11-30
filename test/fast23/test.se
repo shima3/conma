@@ -1,0 +1,48 @@
+;; __Module_load__ (docs/PRIMITIVES.md; R1 of docs/dev/CONJS-REPL-PLAN.md): load a module into the running program.
+;; case1: m1 uses Greet of this program and defines Twice and main; it is loaded twice (each load gets its own main, and
+;; the first main still works), then m2, which uses primitives, then m3, which defines Greet too: its main uses its own
+;; Greet, and the Greet of this program does not change. case2: the errors.
+(include "util.se")
+
+(define Greet ,(s)
+  __String_concat__ "hello " s)
+
+(define Load ,(text)
+;; on an error, prints it and gives a main that answers "(not loaded)"
+  __Module_load__ (,(e) __println__ e ,() __NULL__ (,(s) __NULL__ "(not loaded)")) text)
+
+;; the lines of the standard input for __stdin_read__, as __start__ of util.se makes them for main
+(define Stdin_lines ,()
+  __OS_get_stdin__ ,(stream)
+  __LazyList_lines__ stream ,(lines)
+  __Ref_new__ lines ,(position)
+  __PDict_put__ "__STD_IN__" position)
+
+(define case1 ,()
+  Stdin_lines ,()
+  __stdin_read__ (,() __print_exit_error__ "no m1\n") ,(m1)
+  __stdin_read__ (,() __print_exit_error__ "no m2\n") ,(m2)
+  __stdin_read__ (,() __print_exit_error__ "no m3\n") ,(m3)
+  Load m1 ,(a)
+  a "world" ,(r)
+  __println__ r ,()
+  Load m1 ,(b)
+  b "again" ,(r)
+  __println__ r ,()
+  a "first" ,(r)
+  __println__ r ,()
+  Load m2 ,(c)
+  c "abc" ,(r)
+  __println__ r ,()
+  Load m3 ,(d)
+  d "module" ,(r)
+  __println__ r ,()
+  Greet "program" ,(r)
+  __println__ r)
+
+(define case2 ,()
+  Load "(Module (G 0 \"main\" Undefined) (G 1 \"Nope\" Undefined))" ,(x)
+  Load "(Module (G 0 \"helper\" (Null)))" ,(x)
+  Load "not a module" ,(x)
+  Load __NULL__ ,(x)
+  __println__ "done")
