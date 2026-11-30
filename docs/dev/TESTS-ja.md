@@ -107,4 +107,5 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * ファイルの変換は変わらない：sjs/include/sjs_gen.se と conjs/conjsc.se は変えていない（conjsc.se は conjs_repl.se を include しない）。
 * conjs/test/repl（新しい）と conjs/test/run_all.sh の `== repl`：段 R1 ができるまでの試し。replc.se が、`// >` で区切った入力をそれぞれ変換して 1 つのプログラムにつなぎ、入力ごとに値か `Uncaught 例外` を出す。case1〜case4：値と文字列の引用符、名前を後の入力で使う、例外の後も続く、const への代入、宣言し直し、巻き上げ、後の代入を見る関数、分割代入、クラスと extends、ジェネレータ、入力をまたぐ spawn と join、宣言の後の値、コマンド行、import。
 * I7 が流したもの（Windows、Git Bash）：`.github/ci-suite.sh "" conjs/test/run_all.sh` を、Node.js の道と `CONMA_LANG_SH=1` の両方で（0。`== repl` を含む）。
-* 流していないもの：macOS と Linux、test/、consh/test、sjs/test（vm/src、include/、sjs/include は変えていない）。
+* M1 のレビュー（df0e2a0、直す所なし）：macOS で conjs/test（`== repl` を含む）を 2 つの道で、compare.sh、sjs/test が 0。手元で m1/repl-r1（shima3/conma#115）とつなぎ、入力を 1 つずつ `__Module_load__` で読み込んで、case1〜case4 が wasm 版の VM で case*.log と同じ（Rust 版の VM では、JavaScript のない case4 のコマンド行のほか同じ）。計画の R3 に、新しい `state` を受け取る時を足した（08d99ac）。
+* 流していないもの：test/、consh/test（vm/src、include/、sjs/include は変えていない）。Linux は CI が流す。
