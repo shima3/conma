@@ -2,7 +2,7 @@
 
 The plan of making a crossing between a host function of ConJS and the VM cost a time that does not grow with the values the call has received so far. Written by M1 on 2026-11-30 at the user's request, after stage H10b of [CONJS-HOST-PLAN.md](CONJS-HOST-PLAN.md) (its section 40, on `alpha`) found the second program that this slowness made far slower on the host than in ConMa.
 
-**State**: a design, for the user to decide (section 6). Nothing is built.
+**State**: the user decided to build it in the order A, B, C (decision 1 of section 6, 2026-11-30). Step A is built on `m1/session-a` (section 4, Measured).
 
 ## 1. Why
 
@@ -80,6 +80,21 @@ The copies are plain objects and arrays of the host, which the translated code r
 A, then B, then C, each on its own branch and pull request, each measured on q109 (N = 1,000, 3,000, 10,000), on the loop of `new Error` of alpha before H10b (to see the general fix cover it), and on the Full ConJS Bench (every program on the host must keep its time; step C on nbody_class above all). Each runs conjs/test, conjs/test/compare.sh, sjs/test and consh/js/test, and steps B and C also conjs/test in the check mode.
 
 What to expect: after A, the q109 loop loses about a sixth of its time; after B, about half; after C, what is left of the square is the comparison of the VM (`Session::changes`), with a small factor: the time no longer reaches minutes at N = 10,000, but it still grows faster than N, and stays above the time of ConMa for large N, until the VM is changed as well (M4's review of shima3/conma#109; section 3, the VM).
+
+### Measured: step A
+
+M1 (Apple M1, the wasm VM, user + sys, best of 3, alternately with `alpha` 301c4bd, the machine loaded by other sessions):
+
+| Program | `alpha` | step A |
+|---|---:|---:|
+| q109, N = 1,000 | 1.14 s | 0.92 s |
+| q109, N = 3,000 | 7.50 s | 5.55 s |
+| q109, N = 10,000 (one round) | 105.5 s | 66.0 s |
+| strings, dict, hof, json, exceptions, tasks (conjs/bench) | | the same within 3 % |
+
+The cut (20 %, 26 %, 37 %) is larger than the sixth that section 4 expected from the profile at N = 3,000, and grows with N; why was not looked into.
+
+nbody_class (20,000,000) takes either about 7 s or about 9.7 s on the host, and which depends on the lengths of texts, not on what step A does: with step A, a path of the program longer than a length (`.../alt-a.Zzzz/nbody_class.con.js` and longer) gives 9.7 s, a shorter one 7 s; and `alpha` with only a comment line added to vm/wasm/conma.js does the same. `alpha` as it is gave 7 s at every path tried. The CPU profile of the two modes has the same shape (`Body.pull` and `System.advance`, no time in the collector): the compiled loop is slower. Any change to vm/wasm/conma.js can therefore move nbody_class between the two times; to be looked at apart from this plan.
 
 ## 5. Other ways, not chosen
 
