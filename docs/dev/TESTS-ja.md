@@ -105,4 +105,6 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 種類：機能（docs/dev/CONJS-REPL-PLAN.md の R1。プリミティブ `__Module_load__ onError text ,(main)`：動いているプログラムに、モジュールを読み込み、その `main` を渡す。docs/dev/ROADMAP.md の Step 52）。
 * vm/src/module.rs：`GVEnv` に名前から GID への表（`names`）を持たせ（`load_module` が作る）、`load_into` が、読み込むモジュールをそれにつなぐ（定める名前は新しい GID、定めずに使う名前はプログラムの大域か、プリミティブ）。vm/src/link.rs の読み方と番号の付け替えを使う。vm/src/prim/load.rs：プリミティブ。vm/python/vproc_step.py：`onError` に行くだけの形。
 * test/fast23 を足した（Rust 版、wasm 版、transpiled VM は caseN.log、Python 版の VM は caseN.python.log）。transpiled VM は、このプリミティブを持つように作り直す必要がある（前に作ったものでは、`__Module_load__` が Undefined になる）。
+* M1 が流したもの（70b019b）：Full Test の suite のすべて（Rust 版、wasm 版、transpiled VM（このブランチで `CONMA2RUST_COMPACT=1 bench/build.sh` で作り直したもの）、Python 版の VM の test/、`CONMA_REFERENCE=1` の test/、consh/test、`CONSH_IMPL=rust`、`cargo test --release`、test/host-api.sh、conjs/test、`CONMA_LANG_SH=1` の conjs/test、compare.sh、sjs/test、consh/js/test）。既知の違いだけ。プログラムの読み込みに名前の表を作る分は、alpha bd7e3d9 と交互に 6 回ずつ測って、見えなかった（ConSh の ConMa 版を Rust 版の VM で始める時間は、どちらも 0.021〜0.022 s。ConJS の 1 行のプログラムは、wasm 版の VM で alpha 0.181〜0.183 s、このブランチ 0.173〜0.179 s）。
+* 流していないもの：ConJS のページ、Windows、ベンチマーク（Full ConMa Bench は頼んでいない）。
 
