@@ -72,7 +72,7 @@ It needs the names of the running program, which the module text has and the `GV
 
 ### R3: the REPL program
 
-A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (and `conjs/conjs --repl`): it includes the translator of ConJS (conjs/conjsc.se), the frontend (include/frontend.se) and the runtime (conjs/include/conjs_rt.se), and loops:
+A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (decision 4; no `--repl`): it includes the translator of ConJS (conjs/conjsc.se), the frontend (include/frontend.se) and the runtime (conjs/include/conjs_rt.se), and loops:
 
 1. Read a line (`>` or `...` as the prompt) by the host function of the wasm VM below, and more lines while the parser says the input ends too early.
 2. Translate it (R2), build it with the frontend into the text of a module, and load it (R1).
@@ -117,7 +117,7 @@ On the wasm VM, the functions of a file run on the JavaScript of the host (CONJS
 
 ## 7. What the user is to decide
 
-1. Whether to build this, and in this order (R1, R2, then R3 and R4).
-2. The first version without `import` and without host functions (section 5).
+1. Whether to build this, and in this order (R1, R2, then R3 and R4). **Decided** (the user, 2026-11-30): it is built, M1 building R1 and I7 R2.
+2. The first version without `import` and without host functions (section 5). **Decided** (the user, 2026-11-30): yes, without both.
 3. A top-level name declared again in a later input (`let x` or `const x` after an earlier `let x`): a SyntaxError, as in one file, or a new declaration that replaces the old one, which is handier when trying things. **Decided** (the user, 2026-11-30, when I7 began R2): it replaces the old one.
-4. How to start it: `conjs/conjs` without a file, `conjs/conjs --repl`, or both.
+4. How to start it: `conjs/conjs` without a file, `conjs/conjs --repl`, or both. **Decided** (the user, 2026-11-30): `conjs/conjs` without a file, and no `--repl`.
