@@ -76,7 +76,8 @@ A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (and `
 
 1. Read a line from the standard input (`>` or `...` as the prompt), and more lines while the parser says the input ends too early.
 2. Translate it (R2), build it with the frontend into the text of a module, and load it (R1).
-3. Call its `main` with `R`; print the value, or the uncaught exception, and update `state`.
+3. Call its `main` with `G` and `R`; print the value, or the uncaught exception, and update `state`.
+   * The new `state` that R2 returns is taken only once the module was loaded and its `main` called, even when `main` throws (its names are in `R` by then, since R2 puts each Ref into `R` as soon as it is made). When the input does not translate, or its module does not load (`__Module_load__` goes to `onError`), the old `state` is kept: the new one would name what the input never put into `R`, and the next input, which takes each name of `state` out of `R` with `__print_exit_error__`, would end the REPL (M1's review of shima3/conma#116).
 
 The module of the REPL is large (the translator, the frontend and the runtime) but is made once and kept in the cache, as the translator is now; each input then costs its translation and build in the same process (to be measured: about 50 to 200 ms for a short input is expected on the Rust VM). bin/lang and bin/lang.cjs start it when no file is given, with rlwrap as consh/bin/consh does.
 
