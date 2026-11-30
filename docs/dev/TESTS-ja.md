@@ -120,7 +120,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * ベンチマーク：Full ConMa Bench、e3d98e6（前は bd7e3d9）。プログラムを読み込むときに名前の表を作る分（docs/dev/CONJS-REPL-PLAN.md の 4 節。M4 のレビュー、shima3/conma#115）。
 * M4 のレビュー（4853d58）を取り入れた（e3d98e6）：計画の R1 の決まり（プリミティブ）、R3 の大域が減らないこと、test/fast23 の m3（プログラムと同じ名前を定める）、メッセージの `link:` を外す。
 
-### i7/repl-names
+### i7/repl-names（shima3/conma#119）
 
 * 種類：機能（ConJS の REPL の段 R2 の続き。docs/dev/CONJS-REPL-PLAN.md の R2 の「A name declared again」と「Names not declared yet」）。shima3/conma#118 で M1 が見つけた、Node.js の REPL との 2 つの違いを、ユーザーの決定で直した。
 * conjs/include/conjs_repl.se：変換したときにどの入力にもない名前は、動くときに REPL の Dict `R` を引く（`Repl_global`、`Repl_set_global`）。前の入力の関数から、後の入力で宣言する名前を呼べる。宣言し直した名前は、`R` にある Ref に新しい値を入れる（前の入力の関数も新しい値を読む）。`R` に `"const:名前"` を置き、前の入力の関数から const に書くと TypeError。
