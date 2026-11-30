@@ -32,6 +32,7 @@
     ";; ConJS の REPL の入力をつないだもの（conjs/test/repl/replc.se）"
     "(include \"util.se\")"
     "(include \"conjs_rt.se\")"
+    "(include \"conjs_repl.se\")"
     "" ,(head)
   __String_join_lines__
     "(define Replc_step ,(G R f)"

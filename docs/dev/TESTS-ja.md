@@ -120,6 +120,18 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * ベンチマーク：Full ConMa Bench、e3d98e6（前は bd7e3d9）。プログラムを読み込むときに名前の表を作る分（docs/dev/CONJS-REPL-PLAN.md の 4 節。M4 のレビュー、shima3/conma#115）。
 * M4 のレビュー（4853d58）を取り入れた（e3d98e6）：計画の R1 の決まり（プリミティブ）、R3 の大域が減らないこと、test/fast23 の m3（プログラムと同じ名前を定める）、メッセージの `link:` を外す。
 
+### i7/repl-names（shima3/conma#119）
+
+* 種類：機能（ConJS の REPL の段 R2 の続き。docs/dev/CONJS-REPL-PLAN.md の R2 の「A name declared again」と「Names not declared yet」）。shima3/conma#118 で M1 が見つけた、Node.js の REPL との 2 つの違いを、ユーザーの決定で直した。
+* conjs/include/conjs_repl.se：変換したときにどの入力にもない名前は、動くときに REPL の Dict `R` を引く（`Repl_global`、`Repl_set_global`）。前の入力の関数から、後の入力で宣言する名前を呼べる。宣言し直した名前は、`R` にある Ref に新しい値を入れる（前の入力の関数も新しい値を読む）。`R` に `"const:名前"` を置き、前の入力の関数から const に書くと TypeError。const に宣言し直すときは、新しい Ref を作る（前の入力の関数が、let として変換した名前の Ref に、const を確かめずに書かないように。M1 のレビュー）。
+* sjs/include/sjs_gen.se：`Gen_read` と `Gen_write` が、宣言のない名前を読み書きする関数の名前を、変換の状態 g の `"globalGet"` と `"globalSet"`（REPL だけが置く）から取る。なければ今までどおり `Sjs_global`、`Sjs_set_global` なので、ファイルの変換は変わらない（2 か所に、コメントと行が増えた）。
+* conjs/test/repl：case5（新しい）、case2 のログ（宣言し直した後の前の関数の値が `'old'` から `'new'`）、replc.se が作るプログラムに conjs_repl.se を include する。
+* conjs/test/repl-stdin：case4（新しい。本当の REPL で、後で宣言する関数を前の関数から呼ぶ、宣言し直し、前の関数から後の名前に書く）。alpha（shima3/conma#118 の R3 と R4）を取り込んだ後に足した。
+* conjs/README.md と README-ja.md（同じコミット）：対話モードの段落の、2 つの違いを消し、前の入力の関数も新しい名前を見ることを書いた。CONJS-REPL-PLAN.md の状態と、R3 の「Found while trying it」。
+* I7 が流したもの（Windows、Git Bash）：1b24343 で、`.github/ci-suite.sh` の conjs/test を Node.js の道と `CONMA_LANG_SH=1` の両方で、sjs/test、consh/js/test、conjs/test/compare.sh（どれも 0）、`CONMA_VM=rust` の consh/test（Windows の既知の違いだけ）。alpha を取り込んだ後に、conjs/test を 2 つの道で（`== repl-stdin` を含む）。
+* M1 のレビュー（2782f06）：macOS で conjs/test（2 つの道）、compare.sh、sjs/test、`CONMA_VM=rust` の consh/test が 0。直してほしい所 1 つ（let を const に宣言し直した後、前の入力の関数が書ける）を、const に宣言し直すときは新しい Ref を作る形で直した（case5 に足した）。直した後に、I7 で conjs/test を 2 つの道で（0）。
+* 流していないもの：Linux（CI が流す）、test/（vm/src と include/ は変えていない）。
+
 ### m1/repl-r3（shima3/conma#118）
 
 * 種類：機能（ConJS の対話モード。docs/dev/CONJS-REPL-PLAN.md の段 R3 と R4。`conjs/conjs` をファイルなしで起動すると REPL になる）。

@@ -1,0 +1,31 @@
+undefined
+Uncaught ReferenceError: g is not defined
+undefined
+1
+undefined
+2
+undefined
+undefined
+'b'
+undefined
+undefined
+5
+5
+undefined
+undefined
+Uncaught TypeError: Assignment to constant variable.
+1
+undefined
+undefined
+4
+undefined
+2
+undefined
+Uncaught ReferenceError: none is not defined
+undefined
+undefined
+9
+2
+Uncaught SyntaxError: Assignment to constant variable.
+2
+exit: 0
