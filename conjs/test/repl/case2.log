@@ -6,7 +6,7 @@ Uncaught SyntaxError: Assignment to constant variable.
 10
 undefined
 undefined
-[ 'new', 'old' ]
+[ 'new', 'new' ]
 2
 8
 10

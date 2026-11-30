@@ -11,7 +11,7 @@ const limit = 10
 limit = 11
 // >
 limit
-// > 宣言し直すと置き換える（前の関数は前の変数を読み続ける）
+// > 宣言し直すと置き換える（前の入力の関数も、新しい値を読む）
 let v = "old"
 function readV() { return v }
 // >

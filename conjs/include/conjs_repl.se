@@ -3,13 +3,19 @@
 ;; include するのは、REPL のプログラム（段 R3）と、それまでの試しの変換器 conjs/test/repl/replc.se。
 ;;
 ;; 入力のソースは、main ,(G R) を定める。G はランタイムの文脈（Sjs_init。REPL の入力のすべてで同じもの）、R は REPL の
-;; Dict で、一番外の名前 → その変数の Ref。入力の一番外の let、const、var、function、class は、ファイルと同じく Ref を作り
-;; （Gen_hoist）、それを R に置く。前の入力の名前は、入力の始めに R から Ref を取り出して、ConMa の変数に結ぶ。入力の中の
-;; コードは、ファイルを変換したものと同じで、名前の Ref を読み書きする。なので、前の入力の関数は、後の入力が代入した値を見る。
-;; 計画の R2 は、R に値を置いて、読み書きのたびに R を引く形だった。Ref を置けば、入力の中のコードを変えずに済む。
+;; Dict で、一番外の名前 → その変数の Ref（と、"const:名前" → const か）。入力の一番外の let、const、var、function、class は、
+;; ファイルと同じく Ref を作り（Gen_hoist）、それを R に置く。前の入力の名前は、入力の始めに R から Ref を取り出して、ConMa の
+;; 変数に結ぶ。入力の中のコードは、ファイルを変換したものと同じで、名前の Ref を読み書きする。なので、前の入力の関数は、後の入力が
+;; 代入した値を見る。計画の R2 は、R に値を置いて、読み書きのたびに R を引く形だった。Ref を置けば、入力の中のコードを変えずに済む。
 ;;
-;; 後の入力で、同じ名前を宣言し直すと、新しい Ref を作って R の名前を置き換える（ユーザーの決定、2026-11-30。計画の 7 節の 3）。
-;; 前の入力の関数は、前の Ref を読み続ける。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
+;; 宣言のない名前（変換したときに、前の入力にも、この入力にもない名前）は、動くときに R を引く（Repl_global、Repl_set_global）。
+;; なので、後の入力で宣言する名前を、前の入力の関数から使える（Node.js の REPL と同じ。shima3/conma#118 の M1 の「見つけたこと」の
+;; 1、ユーザーの決定、2026-11-30）。R になければ、ファイルと同じく大域の名前（Sjs_global、Sjs_set_global）。
+;;
+;; 後の入力で、同じ名前を宣言し直すと、その名前の Ref に新しい値を入れる（R にある Ref を使い、新しい Ref を作らない）。前の入力の
+;; 関数も、新しい値を読む（Node.js の REPL で、function を宣言し直したときと同じ。#118 の「見つけたこと」の 2）。宣言し直しを
+;; 置き換えにすることは、ユーザーの決定（2026-11-30。計画の 7 節の 3）。const も let に宣言し直せる。宣言の値を入れるまでは、前の
+;; 値のまま（ファイルと同じく、宣言の前の名前は undefined でなく前の値）。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
 ;;
 ;; main は、入力の最後の文が式の文ならその値を、ほかは undefined（__NULL__）を返す。include の行は入れない（ランタイムの名前は
 ;; Undefined のまま。段 R1 の __Module_load__ が、動いている REPL のランタイムにつなぐ）。import と export、ホストの関数
@@ -32,6 +38,9 @@
   Gen_state program ,(g)
   Kit_code_quote "repl" ,(fq)
   __Dict_put__ g "file" fq ,()
+  ;; 宣言のない名前は、動くときに R を引く（sjs_gen.se の Gen_read と Gen_write が見る）
+  __Dict_put__ g "globalGet" "\tRepl_global G R " ,()
+  __Dict_put__ g "globalSet" "\tRepl_set_global G R " ,()
   __is_null__ state ,(fresh)
   __if_then_else__ fresh (,() __Dict_new__) (,() __NULL__ state) ,(state)
   ;; 前の入力の名前：外側のスコープに宣言して、R の Ref に結ぶ（入力の宣言は内側のスコープなので、置き換えても SyntaxError にならない）
@@ -109,7 +118,14 @@
   __LList_uncons__ __print_exit_error__ names ,(name rest)
   Kit_code_lookup scope name ,(var c)
   Kit_code_quote name ,(q)
-  Kit_code_cat5 acc "__Dict_put__ R " q " " var ,(acc)
+  ;; R にすでに Ref があれば（前の入力の名前を宣言し直す）、変数をその Ref に結び直し、作った Ref は使わない
+  Kit_code_cat5 acc "__Dict_lookup_or__ R " q " (,(k) __NULL__ " var ,(acc)
+  Kit_code_cat5 acc ") ,(" var ") __Dict_put__ R " q ,(acc)
+  Kit_code_cat3 acc " " var ,(acc)
+  __String_concat__ "const:" name ,(ck)
+  Kit_code_quote ck ,(cq)
+  __if_then_else__ isConst (,() __NULL__ "__TRUE__") (,() __NULL__ "__FALSE__") ,(cv)
+  Kit_code_cat5 acc " ,() __Dict_put__ R " cq " " cv ,(acc)
   __String_concat__ acc " ,() " ,(acc)
   __Dict_put__ next name isConst ,()
   Repl_put_names scope rest isConst next acc)
@@ -144,3 +160,20 @@
   __unless__ isExpr (,() return __NULL__ __NULL__ __NULL__) ,()
   Kit_lex_reverse rest ,(init)
   __NULL__ init s after)
+
+;; ── 入力が動くときに呼ぶもの（REPL のプログラムが、このファイルを include して持つ）──
+
+;; 宣言のない名前 name を読む：R にあれば、その Ref の値（後の入力で宣言した名前）。なければ大域の名前（Sjs_global）
+(define Repl_global ,(G R name)
+  __Cont_get__ ,(return)
+  __Dict_lookup_or__ R name (,(k) Sjs_global G name ,(v) return v) ,(ref)
+  __Ref_get__ ref)
+
+;; 宣言のない名前 name に v を入れる：R にあれば、その Ref に（const なら、ファイルと同じ言葉の TypeError）。なければ大域の名前に
+(define Repl_set_global ,(G R name v)
+  __Cont_get__ ,(return)
+  __Dict_lookup_or__ R name (,(k) Sjs_set_global G name v ,() return) ,(ref)
+  __String_concat__ "const:" name ,(ck)
+  __Dict_lookup_or__ R ck (,(k) __NULL__ __FALSE__) ,(isConst)
+  __if__ isConst (,() Sjs_throw "TypeError" "Assignment to constant variable.") ,()
+  __Ref_set__ ref v)
