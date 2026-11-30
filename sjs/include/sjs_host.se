@@ -1356,8 +1356,9 @@
   __unless__ test__ (,() Kit_code_cat5 "$putn(" oc ", " q ", " ,(c) Kit_code_cat5 c vc ", " p ")" ,(c) return c) ,()
   Kit_code_cat4 "((" t " = " oc ,(c)
   Kit_code_cat4 c ") != null && " t "[$K] === true ? (" ,(c)
-  Kit_code_cat5 c t "." name " = " ,(c)
-  Kit_code_cat5 c vc ") : $putn(" t ", " ,(c)
+  Kit_code_cat5 c "$wr(" t ", " t ,(c)
+  Kit_code_cat4 c "." name " = " ,(c)
+  Kit_code_cat5 c vc ")) : $putn(" t ", " ,(c)
   Kit_code_cat5 c q ", " vc ", " ,(c)
   Kit_code_cat3 c p "))")
 
@@ -1412,8 +1413,9 @@
   Kit_code_cat4 c ") && typeof " u " === 'number' && (" ,(c)
   Kit_code_cat4 c u " >>> 0) === " u ,(c)
   Kit_code_cat5 c " && " u " <= " t ,(c)
-  Kit_code_cat4 c ".length ? (" t "[" ,(c)
-  Kit_code_cat4 c u "] = " vc ,(c)
+  Kit_code_cat4 c ".length ? $wr(" t ", " ,(c)
+  Kit_code_cat4 c t "[" u ,(c)
+  Kit_code_cat3 c "] = " vc ,(c)
   Kit_code_cat4 c ") : $put(" t ", " ,(c)
   Kit_code_cat5 c u ", " vc ", " ,(c)
   Kit_code_cat3 c p "))")
@@ -2104,8 +2106,8 @@
     "const $get = (o, k, p) => { if ($isObj(o) && typeof k === 'string') { if ($own(o, k)) return o[k]; if (!(k in o)) return undefined; if ($E in o && typeof o[k] === 'string') return o[k]; } else if (Array.isArray(o) && Number.isInteger(k) && k >= 0) return k < o.length ? o[k] : undefined; else if (typeof o === 'string' && Number.isInteger(k) && k >= 0 && $isAscii(o)) return k < o.length ? o[k] : undefined; return $slow(p, 'get', o, k); };"
     "const $idx = $get;"
     ;; メンバーに書く
-    "const $putn = (o, k, v, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) { o[k] = v; return v; } return $put(o, k, v, p); };"
-    "const $put = (o, k, v, p) => { if ($isObj(o) && typeof k === 'string' && !$int(k)) { o[k] = v; return v; } if (Array.isArray(o) && Number.isInteger(k) && k >= 0 && k <= o.length) { o[k] = v; return v; } return $slow(p, 'set', o, k, v); };"
+    "const $putn = (o, k, v, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) return $wr(o, o[k] = v); return $put(o, k, v, p); };"
+    "const $put = (o, k, v, p) => { if ($isObj(o) && typeof k === 'string' && !$int(k)) return $wr(o, o[k] = v); if (Array.isArray(o) && Number.isInteger(k) && k >= 0 && k <= o.length) return $wr(o, o[k] = v); return $slow(p, 'set', o, k, v); };"
     ;; o.k(...)：$mc は、呼ぶ関数（自分のプロパティの関数か、クラスのメソッド）を返し、呼ぶ側が .call(o, ...) で呼ぶ。ほかは VM で呼ぶ
     "const $mc = (o, k, p) => { if (typeof o === 'object' && o !== null && o[$K] === true) { const f = o[k]; if (typeof f === 'function' && (Object.hasOwn(o, k) || f !== $nom)) return f; } return function (...a) { return $mcall(o, k, p, ...a); }; };"
     "const $mcall = (o, k, p, ...a) => { if ($isObj(o)) { if ($own(o, k) && typeof o[k] === 'function') return o[k](...a); if (k in o && o[k] !== $nom) return o[k].call(o, ...a); } return $vm('callm', p, o, k, a); };"
@@ -2141,14 +2143,14 @@
     "const $msort = (l, after) => { if (l.length < 2) return l; const h = Math.floor(l.length / 2); const a = $msort(l.slice(0, h), after), b = $msort(l.slice(h), after); const r = []; let i = 0, j = 0; while (i < a.length && j < b.length) { if (after(a[i], b[j])) r.push(b[j++]); else r.push(a[i++]); } while (i < a.length) r.push(a[i++]); while (j < b.length) r.push(b[j++]); return r; };"
     "const $sort = (a, f) => { if (typeof f !== 'function') $no(); const vals = a.filter((x) => x !== undefined), undefs = a.filter((x) => x === undefined); const s = $msort(vals, (x, y) => $n(f(x, y)) > 0).concat(undefs); for (let i = 0; i < s.length; i++) a[i] = s[i]; return a; };"
     "const $A = {"
-    "  push: (a, ...x) => a.push(...x), pop: (a) => a.pop(), join: (a, sep) => $join(a, sep, $p0),"
+    "  push: (a, ...x) => $wr(a, a.push(...x)), pop: (a) => $wr(a, a.pop()), join: (a, sep) => $join(a, sep, $p0),"
     "  slice: (a, s, e) => a.slice($opt(s), $opt(e)), at: (a, i) => a.at($opt(i)),"
     "  indexOf: (a, x) => a.indexOf(x), includes: (a, x) => a.includes(x),"
     "  map: (a, f) => a.map(f), filter: (a, f) => a.filter(f), forEach: (a, f) => { a.forEach(f); },"
     "  some: (a, f) => a.some(f), every: (a, f) => a.every(f), find: (a, f) => a.find(f), findIndex: (a, f) => a.findIndex(f),"
     "  reduce: (a, f, ...init) => { if (init.length > 1) $no(); if (init.length === 1) return a.reduce(f, init[0]); if (a.length === 0) $no(); return a.reduce(f); },"
     "  concat: (a, ...x) => { for (const y of x) if (!Array.isArray(y)) $no(); return a.concat(...x); },"
-    "  reverse: (a) => a.reverse(), sort: (a, f) => $sort(a, f),"
+    "  reverse: (a) => $wr(a, a.reverse()), sort: (a, f) => $wr(a, $sort(a, f)),"
     "};"
     "const $Sm = {"
     "  charAt: (s, i) => $ascii(s).charAt($opt(i)), at: (s, i) => $ascii(s).at($opt(i)),"
@@ -2183,6 +2185,12 @@
     ;; VM へ渡った回数（$cr：呼び返し、遅い道、待つ頼み）。呼び出しの答えに付けて、Conjs_hostfn がホストを使い続けるか決める
     "let $ops = 0, $cp = 0, $cr = 0;"
     "let $memo = new Map(), $back = new Map();"
+    ;; 段 C（docs/dev/CONJS-SESSION-PLAN.md の 3 節、変換器が印を付ける形）：写しには $B を置き（1：前に VM に渡ってから変えていない、
+    ;; 2：変えた）、書いたら $wr で 2 にして $dirty に入れる。$sync は $dirty だけを比べる。ホストで作ったオブジェクトには $B がなく、
+    ;; $wr は何もしない。$wr は書いた値を返す（書いた後に印を付ける：値の式が VM に渡ると、$sync が印を消すので）
+    "let $dirty = [];"
+    "const $B = Symbol('dirty');"
+    "const $wr = (o, v) => { if (o[$B] === 1) { o[$B] = 2; $dirty.push(o); } return v; };"
     ;; 写しの元の節（配列の items と length、オブジェクトの props と keys も）に、その写しを置く（$CPY。段 A、docs/dev/CONJS-SESSION-PLAN.md の
     ;; 3 節）。節はどれも 1 つのセッション、つまり 1 つの st のものなので、st ごとに分けなくてよい
     "const $CPY = Symbol('copy');"
@@ -2201,12 +2209,12 @@
     "  if (Array.isArray(v) || v instanceof rt.VmHandle) $no();"
     "  if ($memo.has(v)) return $memo.get(v);"
     "  if (v.t === 'array' && !('holes' in v) && !('frozen' in v) && !('cls' in v)) {"
-    "    const a = []; $memo.set(v, a); $fromArray(v, a); $back.set(a, { m: v, snap: a.slice() }); $owns(v, a); return a;"
+    "    const a = []; $memo.set(v, a); $fromArray(v, a); $back.set(a, { m: v, snap: a.slice() }); $owns(v, a); a[$B] = 1; return a;"
     "  }"
     "  const proto = v.t !== 'object' ? undefined : !('cls' in v) ? null : $classes.get(v.cls.name);"
     "  if (proto !== undefined && !(proto !== null && 'builtin' in v.cls)) {"
     "    const o = proto === null ? $plain() : Object.create(proto); $memo.set(v, o); $fromObject(v, o);"
-    "    $back.set(o, { m: v, snap: $ents(o) }); $owns(v, o); return o;"
+    "    $back.set(o, { m: v, snap: $ents(o) }); $owns(v, o); o[$B] = 1; return o;"
     "  }"
     "  const op = new $Opaque(v); $memo.set(v, op); return op;"
     "};"
@@ -2219,16 +2227,17 @@
     "  if (x instanceof $Opaque) return x.m;"
     "  if (x instanceof $HT) return $htOut(x);"
     "  const b = $back.get(x); if (b) return b.m;"
-    "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillArray(m, x); return m; }"
+    "  if (Array.isArray(x)) { const m = rt.dict({ t: 'array', id: $newId(), items: rt.dict(), length: rt.ref(0) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); x[$B] = 2; $dirty.push(x); $fillArray(m, x); return m; }"
     "  if ($isObj(x)) {"
     "    const pr = Object.getPrototypeOf(x);"
-    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); if ($E in x) m.error = true; $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillObject(m, x); return m; }"
-    "    const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); $fillObject(m, x); return m;"
+    "    if (pr !== null) { const R = $clsR === null ? undefined : $clsR[pr[$N]]; if (R === undefined) $no(); const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]), cls: R }); if ($E in x) m.error = true; $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); x[$B] = 2; $dirty.push(x); $fillObject(m, x); return m; }"
+    "    const m = rt.dict({ t: 'object', id: $newId(), props: rt.dict(), keys: rt.ref([]) }); $back.set(x, { m, snap: null }); $memo.set(m, x); $owns(m, x); x[$B] = 2; $dirty.push(x); $fillObject(m, x); return m;"
     "  }"
     "  return $no();"
     "};"
     ;; ホストの配列とオブジェクトのうち、変わったものを写しに書く（後で比べるために、今の中身を覚える）
-    "const $sync = () => { for (const [x, b] of [...$back]) { if (Array.isArray(x)) { if (b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i])) $fillArray(b.m, x); b.snap = x.slice(); } else { const now = $ents(x); if (b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1])) $fillObject(b.m, x); b.snap = $ents(x); } } };"
+    "const $chg = (x, b) => { if (Array.isArray(x)) return b.snap === null || x.length !== b.snap.length || x.some((v, i) => v !== b.snap[i]); const now = $ents(x); return b.snap === null || now.length !== b.snap.length || now.some(([k, v], i) => k !== b.snap[i][0] || v !== b.snap[i][1]); };"
+    "const $sync = () => { if (rt.checkMode) for (const [x, b] of $back) if (x[$B] === 1 && $chg(x, b)) throw new $Fatal('$wr: a copy changed without $wr'); const l = $dirty; $dirty = []; for (const x of l) { const b = $back.get(x); x[$B] = 1; if (b === undefined) continue; if ($chg(x, b)) { if (Array.isArray(x)) $fillArray(b.m, x); else $fillObject(b.m, x); } b.snap = Array.isArray(x) ? x.slice() : $ents(x); } };"
     ;; 写しを、ホストの配列とオブジェクトに読み直す。VM が変えた節（rt.changed()）の写しだけを読む（段 A）。読み直すと items などが
     ;; 別の節になっていることがあるので、$owns し直す
     "const $refresh = () => { const done = new Set(); for (const n of rt.changed()) { const x = n[$CPY]; if (x === undefined || done.has(x)) continue; done.add(x); const b = $back.get(x); if (b === undefined) continue; if (Array.isArray(x)) { $fromArray(b.m, x); b.snap = x.slice(); } else { $fromObject(b.m, x); b.snap = $ents(x); } $owns(b.m, x); } };"
@@ -2299,14 +2308,14 @@
     "const $runm = (P, k) => (ids, tramp, ...rest) => { const r = $withClasses ? rest.slice(1) : rest; const self = r[0], args = r.slice(1); return $enter(ids, tramp, $withClasses ? rest[0] : null, () => { const o = $in(self); if (!$isObj(o) || !(k in o)) $no(); return P[k].call(o, ...args.map($in)); }); };"
     ;; 呼び返しの中から、またホストの関数が呼ばれることがあり、待つホストの関数（ジェネレータ）は、待つ間に、ほかの処理がホストの
     ;; 関数を呼ぶので、状態は呼び出しごとに st に持ち、動かす間だけ大域の変数に置く（$go）
-    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null, hts: [], gen: false, handed: [], ran: 0 });"
+    "const $fresh = (ids, tramp, cls) => ({ ids, tramp, cls: cls === undefined ? null : cls, nullRef: null, memo: new Map(), back: new Map(), dirty: [], out: [], committed: false, p0: null, ops: 0, cp: 0, cr: 0, gio: null, hts: [], gen: false, handed: [], ran: 0 });"
     ;; body を st で動かす。body は、イテレータの next の答え（{ done, value }）を返す。done でなければ、value（VM への頼み）を返す。
     ;; done なら、値か、外へ出た例外か、止めるわけ（呼び返しの後）を、console.log の行と返す。呼び返しの前の rt.Escape は投げる
     "const $go = (st, body) => {"
     "  $ep++; rt.touchOnly();"
     "  const savedq = $htq, savedl = $hl, savedSt = $st; $htq = null; $hl = null; $st = st;"
-    "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
-    "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
+    "  const saved = [$ids, $tramp, $clsR, $nullRef, $memo, $back, $dirty, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts];"
+    "  [$ids, $tramp, $clsR, $nullRef, $memo, $back, $dirty, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = [st.ids, st.tramp, st.cls, st.nullRef, st.memo, st.back, st.dirty, st.out, st.committed, st.p0, st.ops, st.cp, st.cr, st.gio, st.hts];"
     "  try {"
     "    let r, thrown = null;"
     "    try { const s = body(); if (!s.done) return s.value; r = s.value; $htLeft(); } catch (e) { $htLeft(); if (e instanceof $Ret) r = e.v; else { if (!(e instanceof $Thrown)) throw e; thrown = e; } }"
@@ -2316,8 +2325,8 @@
     "    if ($committed || e instanceof $Fatal) return { fatal: String(e && e.message || e), after: $committed || 'calling back', out: $out };"
     "    throw e instanceof rt.Escape ? e : new rt.Escape(String(e && e.message || e));"
     "  } finally {"
-    "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio, hts: $hts });"
-    "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = saved;"
+    "    Object.assign(st, { ids: $ids, tramp: $tramp, cls: $clsR, nullRef: $nullRef, memo: $memo, back: $back, dirty: $dirty, out: $out, committed: $committed, p0: $p0, ops: $ops, cp: $cp, cr: $cr, gio: $gio, hts: $hts });"
+    "    [$ids, $tramp, $clsR, $nullRef, $memo, $back, $dirty, $out, $committed, $p0, $ops, $cp, $cr, $gio, $hts] = saved;"
     "    $htq = savedq; $hl = savedl; $st = savedSt;"
     "  }"
     "};"

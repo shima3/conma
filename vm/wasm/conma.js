@@ -2448,6 +2448,8 @@ var ConMaVM = (function () {
         if (!ss) throw new Error("rt.touchOnly: no call of the VM is running");
         ss.touchOnly = true;
       },
+      // Whether the hook sessionCheck is on (a test of the host functions that mark their writes)
+      get checkMode() { return !!sessionCheck; },
       touch(o) {
         const ss = jsfnSession;
         if (ss && o !== null && typeof o === "object" && NODE in o && !o[TOUCHED]) {
