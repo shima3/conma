@@ -120,3 +120,11 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * ベンチマーク：Full ConMa Bench、e3d98e6（前は bd7e3d9）。プログラムを読み込むときに名前の表を作る分（docs/dev/CONJS-REPL-PLAN.md の 4 節。M4 のレビュー、shima3/conma#115）。
 * M4 のレビュー（4853d58）を取り入れた（e3d98e6）：計画の R1 の決まり（プリミティブ）、R3 の大域が減らないこと、test/fast23 の m3（プログラムと同じ名前を定める）、メッセージの `link:` を外す。
 
+### m1/repl-r3
+
+* 種類：機能（ConJS の対話モード。docs/dev/CONJS-REPL-PLAN.md の段 R3 と R4。`conjs/conjs` をファイルなしで起動すると REPL になる）。
+* conjs/repl.se（新しい）：入力を読み（標準入力。プロンプト `> `、続きは `... `）、R2 の `Sjs_translate_repl` で変換し、フロントエンド（include/includer.se と resolver.se の部品）でモジュールにし、R1 の `__Module_load__` で読み込んで `main G R` を呼び、値か `Uncaught 例外` を出す。conjs/lang.conf に `repl=repl.se`。bin/lang：言語のディレクトリだけを渡すと、lang.conf の repl をキャッシュ（`conjs-repl.module.se`）に作って動かす。conjs/conjs：引数がなければ bin/lang に渡す。
+* conjs/test/repl-stdin（新しい）と conjs/test/run_all.sh の `== repl-stdin`：case*.in を conjs/conjs の標準入力に渡す。
+* 文書：conjs/README.md と README-ja.md（対話モードと、今の Node.js の REPL との違い）、CONJS-REPL-PLAN.md の状態と R3 の Built。
+* まだないもの：Node.js の readline で行を読むこと（行の編集と履歴）と、入力を動かしている間の Ctrl-C（今は REPL ごと終わる）。
+
