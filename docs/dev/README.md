@@ -22,6 +22,7 @@ This list is the only list of these documents; a new one is added here. They are
 - [Platforms and languages translated to ConMa](PLATFORM-PLAN-ja.md): the plan of running ConMa on more platforms with their own features, and of a kit for making languages that are translated to ConMa, as SJS is
 - [ConJS on the host's JavaScript](CONJS-HOST-PLAN.md): the plan of running the functions of ConJS on the JavaScript engine of the host on the wasm VM, calling the VM back for what the host cannot do
 - [Crossings that look only at what changed](CONJS-SESSION-PLAN.md): the plan of making a crossing between a host function of ConJS and the VM cost a time that does not grow with the values the call has received
+- [An interactive mode of ConJS](CONJS-REPL-PLAN.md): the plan of a read-eval-print loop for ConJS, with a primitive that loads a module into a running program and a mode of the translator that keeps the names of the top level across inputs
 - [Command lines in ConJS](CONJS-SHELL-PLAN.md): the plan of lines that begin with `$ ` in a ConJS file, running external commands and command functions with redirections from and to variables
 - [Speed-ups](SPEED-ja.md): every speed-up tried, with its effect and whether it was kept
 - [Checklists](CHECKLISTS.md): the steps of each task (a piece of work, a pull request, a review, a Full Test), with the rules they come from in [Contributing](CONTRIBUTING.md)
