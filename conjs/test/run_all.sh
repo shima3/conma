@@ -18,13 +18,14 @@ done
 # 返すことを確かめる（ホストの版が動かなくても、ConMa 版に替わってログは同じになるため）。case*.host.txt は、ホストの版で値を
 # 得た関数の名前（CONJS_HOST_REPORT の出力を、LC_ALL=C の順に並べたもの。ロケールの順では、大文字と小文字の順が機械で
 # 違う）。CONJS_HOST_STRICT で、変換器の作った JavaScript の誤りも出す。違いが step20 のものと分かるように見出しを出す。
-# CONJS_HOST_CHECK で、VM の節に書いて印（rt.touch）を付け忘れた所も出す（印がないと、VM に送られない。docs/dev/CONJS-SESSION-PLAN.md
-# の段 B。付け忘れた呼び出しは ConMa 版に替わるので、ホストの版で値を得た関数の名前からも落ちる）
+# CONJS_HOST_CHECK で、VM の節に書いて印（rt.touch）を付け忘れた所と、写しに書いて印（$wr）を付け忘れた所も出す（印がないと、VM に
+# 送られない。docs/dev/CONJS-SESSION-PLAN.md の段 B と段 C。付け忘れた呼び出しは止まるか ConMa 版に替わるので、ホストの版で値を得た
+# 関数の名前からも落ちる）
 if [ "${CONMA_VM:-wasm}" = wasm ]; then
   echo "== step20 (host)"
   for c in step20/case*.con.js
   do
-    CONJS_HOST_REPORT=1 CONJS_HOST_STRICT=1 CONJS_HOST_CHECK=1 ../conjs "$c" 2>&1 > /dev/null < /dev/null | grep -e '^conjs: host' -e '^conma: rt.touch' | LC_ALL=C sort | diff "${c%.con.js}.host.txt" -
+    CONJS_HOST_REPORT=1 CONJS_HOST_STRICT=1 CONJS_HOST_CHECK=1 ../conjs "$c" 2>&1 > /dev/null < /dev/null | grep -e '^conjs: host' -e '^conma: rt.touch' -e 'without \$wr' | LC_ALL=C sort | diff "${c%.con.js}.host.txt" -
   done
   # eval を止めたページ（docs/dev/CONJS-HOST-PLAN.md の 32 節、段階 H7）：Node.js が new Function を止めると、ホストの関数を
   # 作れず、ConMa 版だけで動くので、ログは同じになる。run_case.sh（bin/lang-test）で、case*.feed.py の入力も渡して流す。

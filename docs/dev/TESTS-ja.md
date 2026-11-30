@@ -125,3 +125,12 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * conjs/test/run_all.sh：step20 (host) を `CONJS_HOST_CHECK=1` で流し、確かめるモードの行も残す（付け忘れが違いになる）。
 * M1 が流したもの：conjs/test、conjs/test/compare.sh、sjs/test、consh/js/test（.github/ci-suite.sh で。どれも 0）。試しのプログラム（q104〜q108）を確かめるモードで流し、`CONMA_NO_HOSTJS=1` と比べた（違うのは前からの w1 と n11 だけ）。conjs/bench の 8 つを、小さい大きさで、確かめるモードとなしで比べた。conjs/bench の 7 つと q109 を、alpha 182eb10 と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。
 * 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ（ページでは確かめるモードは使えない。フックを置かない）。
+
+### m1/session-c（shima3/conma#113）
+
+* 種類：直し（docs/dev/CONJS-SESSION-PLAN.md の段 C。ホストの関数が VM に渡るたびに、`$sync` が受け取った写しのすべてを比べていたのを、書いた写しだけを比べるようにした。m1/session-b（shima3/conma#112）の上にある）。
+* sjs/include/sjs_host.se：`$in` の写しに印 `$B` を置き、変換器のその場の書き込み（`t.name = v`、`t[u] = v`）、`$putn`、`$put`、配列の push、pop、reverse、sort が、書いた後に `$wr` で印を付けて `$dirty` に入れる。`$outv` で VM に渡したホストの値は、書いたものとして始める。`$sync` は `$dirty` だけを比べる。`CONJS_HOST_CHECK` では、ほかの写しもすべて比べ、印のない変更があれば呼び出しを止める（`$wr: a copy changed without $wr`）。`$dirty` は、`$back` と同じく呼び出しの状態（st）に持つ。
+* vm/wasm/conma.js：`rt.checkMode`（フック `sessionCheck` が真か）。
+* conjs/test/run_all.sh：step20 (host) で、`$wr` の確かめの行も残す。
+* M1 が流したもの（試しのブランチ m1/try-c1 の 71f7e09。このブランチは、その変更を 1 つのコミットにまとめたもの）：conjs/test（確かめるモードの step20 を含む）、conjs/test/compare.sh、sjs/test、consh/js/test（.github/ci-suite.sh で。どれも 0）。試しのプログラム（q104〜q108）を確かめるモードで流し、`CONMA_NO_HOSTJS=1` と比べた（違うのは前からの w1 と n11 だけ）。conjs/bench の 8 つを、小さい大きさで、確かめるモードとなしで比べた。conjs/bench の 7 つ、q109、q110 を、段 B と Proxy の形と交互に測った（CONJS-SESSION-PLAN.md の 4 節）。push の `$wr` を外すと、確かめるモードが止めることを確かめた。
+* 流していないもの：test/ と consh/test（vm/src と include/ は変えていない）、Python 版と transpiled VM（ホストの関数がない）、Windows、ページ。
