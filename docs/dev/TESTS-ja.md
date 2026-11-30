@@ -130,7 +130,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * conjs/README.md と README-ja.md（同じコミット）：対話モードの段落の、2 つの違いを消し、前の入力の関数も新しい名前を見ることを書いた。CONJS-REPL-PLAN.md の状態と、R3 の「Found while trying it」。
 * I7 が流したもの（Windows、Git Bash）：1b24343 で、`.github/ci-suite.sh` の conjs/test を Node.js の道と `CONMA_LANG_SH=1` の両方で、sjs/test、consh/js/test、conjs/test/compare.sh（どれも 0）、`CONMA_VM=rust` の consh/test（Windows の既知の違いだけ）。alpha を取り込んだ後に、conjs/test を 2 つの道で（`== repl-stdin` を含む）。
 * M1 のレビュー（2782f06）：macOS で conjs/test（2 つの道）、compare.sh、sjs/test、`CONMA_VM=rust` の consh/test が 0。直してほしい所 1 つ（let を const に宣言し直した後、前の入力の関数が書ける）を、const に宣言し直すときは新しい Ref を作る形で直した（case5 に足した）。直した後に、I7 で conjs/test を 2 つの道で（0）。
-* 流していないもの：macOS と Linux（CI が流す）、test/（vm/src と include/ は変えていない）。
+* 流していないもの：Linux（CI が流す）、test/（vm/src と include/ は変えていない）。
 
 ### m1/repl-r3（shima3/conma#118）
 
