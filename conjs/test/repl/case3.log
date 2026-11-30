@@ -1,0 +1,15 @@
+undefined
+5
+undefined
+6
+undefined
+[ 1, 2, 3 ]
+undefined
+42
+{ name: 'x', list: [ 1, 'two' ] }
+undefined
+null
+Uncaught ReferenceError: twice is not defined
+undefined
+[Function: twice]
+exit: 0
