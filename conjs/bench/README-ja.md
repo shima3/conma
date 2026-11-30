@@ -30,6 +30,26 @@ conjs/bench/run.sh 名前 [N [M]]
 
 ## 結果
 
+2026-11-30、01b56ed（alpha。`new Error` をホストで作ること（段階 H10b、shima3/conma#108）と、ホストの関数と VM の行き来で、変わったものだけを見ること（docs/dev/CONJS-SESSION-PLAN.md の段 A〜C、#110、#112、#113）の後）、Apple M1（M1）。Full ConJS Bench（ユーザーの指示）。Node.js v26.13.1、rustc 1.100.0。user + sys、3 回の最良（起動を含む）。測っている間の load average は約 1.8〜3.4。wasm 版の VM だけ（vm/src と vm/wasm/src は 0c1d360 から変わっていない。vm/wasm/conma.js は変わった）。大きさは、下の 0c1d360 の表と同じ。出力は、M（と、wasm 版（N）では N）で、どれも Node.js と同じ。
+
+| 名前 | N | Node.js | M | wasm 版 * | wasm 版（N） | Node.js の何倍（wasm 版） | a40c2eb の wasm 版との比 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| startup | — | 0.062 s | — | 0.177 s | — | 2.9 | 1.02 |
+| strings | 3,000,000 | 1.457 s | 180,000 | 0.488 s | 3.765 s | 2.6 | 1.00 |
+| dict | 15,000,000 | 1.327 s | 600,000 | 0.599 s | 2.546 s | 1.9 | 1.01 |
+| hof | 350,000 | 1.612 s | 6,000 | 0.354 s | 4.330 s | 2.7 | 1.00 |
+| json | 200,000 | 1.531 s | 4,500 | 0.437 s | 6.391 s | 4.2 | 0.99 |
+| exceptions | 2,000,000 | 1.307 s | 1,200,000 | 0.552 s | — | 0.70 | 0.99 |
+| tasks | 1,600,000 | 1.274 s | 60,000 | 0.387 s | — | 8.1 | 0.99 |
+| nbody_class | 20,000,000 | 1.762 s | 27,000 | 0.616 s | 6.636 s | 3.8 | 0.99 |
+
+* 「Node.js の何倍」と「a40c2eb の wasm 版との比」は、下の表と同じ求め方。exceptions は 0.65 µs と 0.46 µs、tasks は 0.80 µs と 6.5 µs。
+* どのプログラムも、M の列は a40c2eb から 2% の中で同じ。H10b と段 A〜C は、ホストの関数が VM と何度も行き来するプログラム（呼び返しがオブジェクトを返す、ループで `new Error` を投げる）を速くしたもので、このベンチマークのプログラムは、どれもそうした行き来をほとんどしない。
+* dict の wasm 版（N）は、a40c2eb の 2.454 s から 2.546 s（+3.7%）になった。段 C の `$wr` で、ホストのオブジェクトに書くたびに印を見る分（CONJS-SESSION-PLAN.md の 4 節では、交互に 6 回測って約 5%。ユーザーが受け入れた）。
+* nbody_class の wasm 版（N）は 6.636 s。395519c と a40c2eb の表の注のとおり、約 5〜7.6 s の間で揺れる（CONJS-SESSION-PLAN.md の 4 節の Measured: step A も見よ）。
+
+### 2026-11-30、a40c2eb（alpha）
+
 2026-11-30、a40c2eb（alpha。`tasks_idle` の答えを使い回すこと（段階 H9b、shima3/conma#106）の後）、Apple M1（M1）。Full ConJS Bench（ユーザーの指示）。Node.js v26.13.1、rustc 1.100.0。user + sys、3 回の最良（起動を含む）。測っている間の load average は約 2.1〜2.7。wasm 版の VM だけ（a40c2eb で作ったもの。vm/src と vm/wasm/src は 0c1d360 から変わっていない）。大きさは、下の 0c1d360 の表と同じ。出力は、M（と、wasm 版（N）では N）で、どれも Node.js と同じ。
 
 | 名前 | N | Node.js | M | wasm 版 * | wasm 版（N） | Node.js の何倍（wasm 版） | 395519c の wasm 版との比 |
