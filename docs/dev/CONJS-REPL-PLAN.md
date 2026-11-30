@@ -1,0 +1,95 @@
+# An interactive mode of ConJS
+
+The plan of a read-eval-print loop (REPL) for ConJS: `conjs/conjs` without a file reads a statement or an expression at a time from the terminal, runs it at once, prints the value of an expression, and keeps the names declared at the top level for the inputs that follow. Written by M1 on 2026-11-30 at the user's request.
+
+**State**: a design, for review and for the user to decide (section 7). Nothing is built.
+
+## 1. Why there is none
+
+ConJS runs a whole file: `conjs/conjs` (bin/lang, bin/lang.cjs) translates the file with the translator of ConJS (conjs/conjsc.se, which is ConMa code run by the VM), builds the ConMa code into a module (`conma build`, the frontend of include/frontend.se), links it with the module of the runtime (`conma link`, vm/src/link.rs) and runs the result. Three things stand in the way of a REPL:
+
+* **The VM cannot take new code while it runs.** A program is one module, loaded before it starts (`load_module`, vm/src/module.rs). Its global environment (`GVEnv`) is a table of values by number (GID), and the code refers to globals by their numbers; the names are kept only in the `G` entries of the module text. Nothing loads a second module into a running program. (The primitives that run code at run time, `__JS_call__` and `__JS_fn_compile__`, run JavaScript of the host, on the wasm VM only.)
+* **The top level is one piece of code.** The translator binds a top-level `let x` to a ConMa variable by a continuation (`... ,(v3_x) rest of the program`, `Gen_declare` in sjs/include/sjs_gen.se), so a name is seen only by the code that follows it in the same program. An input of a REPL is translated alone, and must see the names of the inputs before it.
+* **Nothing reads, prints and keeps going.** A program that throws an uncaught exception ends; a REPL prints it and reads the next input.
+
+ConSh has an interactive mode because it is an interpreter of its own language, written in ConMa (consh/include); ConJS translates, so it needs the three pieces above.
+
+## 2. What it would be
+
+```
+$ conjs/conjs
+> const xs = [3, 1, 2]
+undefined
+> xs.sort((a, b) => a - b)
+[ 1, 2, 3 ]
+> function sq(n) { return n * n }
+undefined
+> xs.map(sq)
+[ 1, 4, 9 ]
+> const t = spawn(() => { sleep(100); return 42 })
+undefined
+> join(t)
+42
+> throw new Error("no")
+Uncaught Error: no
+> .exit
+```
+
+As the REPL of Node.js: the value of an input that is an expression statement is printed as `console.log` prints it (sjs/include/sjs_inspect.se), other inputs print `undefined`; an uncaught exception is printed with `Uncaught`, and the REPL goes on with the names it had; an input whose brackets are not closed goes on in the next line (`...` as the prompt); `.exit` and the end of the input (Ctrl-D) end it. With the standard input a terminal and rlwrap present, it runs under rlwrap for editing and history, as consh/bin/consh does (`~/.conjs_history`). Tasks started by `spawn` go on running while the REPL waits for the next line, since waiting for input is a call that waits like any other in ConJS.
+
+## 3. The plan, in four stages
+
+### R1: the VM loads a module while it runs
+
+A primitive of extended ConMa, `__Module_load__ onError text ,(main)`: `text` is the text of a module (as `conma build` writes it) whose globals may name the globals of the running program; the VM links its names against those of the module that is running (as `link` does before a run: a name already there refers to that global, a new name gets the next GID), adds its globals to the `GVEnv`, and returns the value of its global `main` (a Closure, which the program then calls). It needs the names of the running program, which the module text has and the `GVEnv` does not keep today: `load_module` would keep the map from names to GIDs (`build_name_index` makes it already) beside the `GVEnv`.
+
+* Every VM that runs ConJS needs it: the Rust VM (vm/src, which the wasm VM shares) and the Python VM (vm/python). The transpiled VM runs the new code in its interpreter (the code was not transpiled), as it does for any function without transpiled code.
+* A global defined again (an input that declares `function f` a second time) gets a new GID and the old code keeps the old one; the translator (R2) avoids it by keeping the top-level names in a table instead.
+* Tests: test/ (a step of the core tests, on the Rust, wasm, Python and transpiled VMs): a program loads a module that calls one of its functions and defines one, calls it, loads a second module that uses the first, and gets an error for a module that does not parse and for a global it cannot link.
+* docs/PRIMITIVES.md and docs/SPEC.md say what it does.
+
+### R2: the translator translates one input of a REPL
+
+`Sjs_translate_repl text state` (sjs/include/sjs_gen.se, for ConJS): translates one input into the ConMa source of a module whose `main` runs the input and returns its value, with the top-level names of the earlier inputs.
+
+* **Top-level names in a table**: in this mode, a top-level `let`, `const`, `var`, `function` and `class` puts its value into a Dict of the REPL (`R`, passed to `main`) under its name, and a name that is not declared in the input but is in `state` (the names declared so far, with whether they are `const`) reads it from `R`; an assignment to it writes `R`, and an assignment to a `const` one is a TypeError as now. Inside the input, the code is as now; only the names of the top level go through `R`. What a name declared again at the top level does is for the user to decide (section 7).
+* **The value**: the value of the last statement, when it is an expression statement, is returned; else `undefined`.
+* **What it leaves out at first**: `import` and `export` (a REPL is not a module), and the host functions of ConJS (section 5).
+* It reuses the rest of the translator as it is; Gen_conjs_program and the other ways of translating a file do not change, so every program translates to the same code as now (checked by the suites: their logs do not change).
+
+### R3: the REPL program
+
+A ConMa program, conjs/repl.se, run by `conjs/conjs` when it gets no file (and `conjs/conjs --repl`): it includes the translator of ConJS (conjs/conjsc.se), the frontend (include/frontend.se) and the runtime (conjs/include/conjs_rt.se), and loops:
+
+1. Read a line from the standard input (`>` or `...` as the prompt), and more lines while the parser says the input ends too early.
+2. Translate it (R2), build it with the frontend into the text of a module, and load it (R1).
+3. Call its `main` with `R`; print the value, or the uncaught exception, and update `state`.
+
+The module of the REPL is large (the translator, the frontend and the runtime) but is made once and kept in the cache, as the translator is now; each input then costs its translation and build in the same process (to be measured: about 50 to 200 ms for a short input is expected on the Rust VM). bin/lang and bin/lang.cjs start it when no file is given, with rlwrap as consh/bin/consh does.
+
+### R4: tests and documents
+
+* conjs/test, a new step: each case feeds a file of inputs to the REPL as its standard input and compares its output with a log (values, `undefined`, an exception and going on, names kept across inputs, `const` and assignment, a function and a class declared in one input and used in later ones, a task that runs while the REPL waits, an input on several lines, `.exit`), on the VMs of conjs/test.
+* conjs/README.md and conjs/README-ja.md (both, in one commit): how to start it and how it differs from a file.
+
+## 4. Order and size
+
+R1, then R2, then R3 and R4 together, each on its own branch and pull request. R1 changes the VM (vm/src, vm/python): it needs the tests of every VM, a Full Test, and the Full ConMa Bench to show that loading programs did not get slower (the map from names to GIDs is made once per program). R2 changes the translator: every log of conjs/test and sjs/test must stay the same. R1 and R2 do not depend on each other and could be built at the same time by two machines; R3 needs both.
+
+## 5. Host functions, later
+
+On the wasm VM, the functions of a file run on the JavaScript of the host (CONJS-HOST-PLAN.md). In a REPL, an input is translated alone, so a function of an earlier input is not in the module of the host of a later one; at first the REPL runs without host functions (as with `CONMA_NO_HOSTJS=1`). A REPL is not where speed matters most, and its inputs are short. If wanted later: translate each input's functions for the host as now, and let a host function call a function of an earlier input through the VM (the slow path that exists for functions the host does not have).
+
+## 6. Other ways, not chosen
+
+* **Running everything again** (a driver outside the VM keeps the inputs so far, and runs them all as one file at each new input, showing only the new output): no change to the VM or the translator, but every input runs again, so writes to files, reads of input, `Math.random`, the time and long computations go wrong or get slow, and each input takes a whole translation and start (0.3 s or more). It could be a trial, not a REPL.
+* **A driver in Node.js** (as bin/lang.cjs: Node.js reads the lines, runs the translator and `conma build` as other processes, and gives the built module to the VM running in the same process): it works only with the wasm VM on Node.js, and the REPL would differ by VM; R3 runs on every VM.
+* **Translating each input into code of the host** (JavaScript run by the engine of Node.js): it would not be ConJS, whose meaning is that of ConMa (CONJS-HOST-PLAN.md, section 5).
+
+## 7. What the user is to decide
+
+1. Whether to build this, and in this order (R1, R2, then R3 and R4).
+2. The first version without `import` and without host functions (section 5).
+3. A top-level name declared again in a later input (`let x` or `const x` after an earlier `let x`): a SyntaxError, as in one file, or a new declaration that replaces the old one, which is handier when trying things.
+4. How to start it: `conjs/conjs` without a file, `conjs/conjs --repl`, or both.
+5. Whether the Python VM gets `__Module_load__` too (conjs/test does not run on it since stage P10, but test/ does).
