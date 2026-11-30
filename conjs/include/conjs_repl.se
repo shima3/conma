@@ -15,7 +15,9 @@
 ;; 後の入力で、同じ名前を宣言し直すと、その名前の Ref に新しい値を入れる（R にある Ref を使い、新しい Ref を作らない）。前の入力の
 ;; 関数も、新しい値を読む（Node.js の REPL で、function を宣言し直したときと同じ。#118 の「見つけたこと」の 2）。宣言し直しを
 ;; 置き換えにすることは、ユーザーの決定（2026-11-30。計画の 7 節の 3）。const も let に宣言し直せる。宣言の値を入れるまでは、前の
-;; 値のまま（ファイルと同じく、宣言の前の名前は undefined でなく前の値）。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
+;; 値のまま（ファイルと同じく、宣言の前の名前は undefined でなく前の値）。ただし const に宣言し直すときは、新しい Ref を作る（前の
+;; 入力の関数は、名前を let として変換していて、Ref に const を確かめずに書くので。前の入力の関数は、前の Ref を見るまま。M1 の
+;; レビュー、shima3/conma#119）。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
 ;;
 ;; main は、入力の最後の文が式の文ならその値を、ほかは undefined（__NULL__）を返す。include の行は入れない（ランタイムの名前は
 ;; Undefined のまま。段 R1 の __Module_load__ が、動いている REPL のランタイムにつなぐ）。import と export、ホストの関数
@@ -118,10 +120,14 @@
   __LList_uncons__ __print_exit_error__ names ,(name rest)
   Kit_code_lookup scope name ,(var c)
   Kit_code_quote name ,(q)
-  ;; R にすでに Ref があれば（前の入力の名前を宣言し直す）、変数をその Ref に結び直し、作った Ref は使わない
-  Kit_code_cat5 acc "__Dict_lookup_or__ R " q " (,(k) __NULL__ " var ,(acc)
-  Kit_code_cat5 acc ") ,(" var ") __Dict_put__ R " q ,(acc)
-  Kit_code_cat3 acc " " var ,(acc)
+  ;; R にすでに Ref があれば（前の入力の名前を宣言し直す）、変数をその Ref に結び直し、作った Ref は使わない。ただし const の
+  ;; 宣言は、作った Ref のまま：前の入力の関数は、名前を let として変換したので、その Ref に const を確かめずに書く（M1 のレビュー、
+  ;; shima3/conma#119）。const にした名前は、前の入力の関数からは、前の Ref（前の値）のまま
+  __if_then_else__ isConst
+    (,() __NULL__ "")
+    (,() Kit_code_cat4 "__Dict_lookup_or__ R " q " (,(k) __NULL__ " var ,(c) Kit_code_cat3 c ") ,(" var ,(c) __String_concat__ c ") ") ,(reuse)
+  Kit_code_cat5 acc reuse "__Dict_put__ R " q " " ,(acc)
+  __String_concat__ acc var ,(acc)
   __String_concat__ "const:" name ,(ck)
   Kit_code_quote ck ,(cq)
   __if_then_else__ isConst (,() __NULL__ "__TRUE__") (,() __NULL__ "__FALSE__") ,(cv)

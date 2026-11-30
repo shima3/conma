@@ -22,4 +22,10 @@ undefined
 2
 undefined
 Uncaught ReferenceError: none is not defined
+undefined
+undefined
+9
+2
+Uncaught SyntaxError: Assignment to constant variable.
+2
 exit: 0

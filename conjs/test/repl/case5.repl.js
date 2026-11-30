@@ -47,3 +47,16 @@ useMath()
 function useNone() { return none }
 // >
 useNone()
+// > let を const に宣言し直すと、新しい変数になる（前の入力の関数は、前の変数に書き、const には書けない。shima3/conma#119 の M1 のレビュー）
+let x = 1
+function setx() { x = 9; return x }
+// >
+const x = 2
+// >
+setx()
+// >
+x
+// >
+x = 3
+// >
+x
