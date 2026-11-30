@@ -92,9 +92,9 @@ M1 (Apple M1, the wasm VM, user + sys, best of 3, alternately with `alpha` 301c4
 | q109, N = 10,000 (one round) | 105.5 s | 66.0 s |
 | strings, dict, hof, json, exceptions, tasks (conjs/bench) | | the same within 3 % |
 
-The cut (20 %, 26 %, 37 %) is larger than the sixth that section 4 expected from the profile at N = 3,000, and grows with N; why was not looked into.
+The cut (20 %, 26 %, 37 %) is larger than the sixth that section 4 expected, as the old `$refresh` also took a snapshot of each copy (`$ents`, a third of whose 33 % goes with it), and grows with N as the time that does not depend on N (the translation, the start) weighs less (M4's review of shima3/conma#110, which measured 20 % and 26 % on Apple M4).
 
-nbody_class (20,000,000) takes either about 7 s or about 9.7 s on the host, and which depends on the lengths of texts, not on what step A does: with step A, a path of the program longer than a length (`.../alt-a.Zzzz/nbody_class.con.js` and longer) gives 9.7 s, a shorter one 7 s; and `alpha` with only a comment line added to vm/wasm/conma.js does the same. `alpha` as it is gave 7 s at every path tried. The CPU profile of the two modes has the same shape (`Body.pull` and `System.advance`, no time in the collector): the compiled loop is slower. Any change to vm/wasm/conma.js can therefore move nbody_class between the two times; to be looked at apart from this plan.
+nbody_class (20,000,000) takes either about 7 s or about 9.7 s on the host, and which depends on the lengths of texts, not on what step A does: with step A, a path of the program longer than a length (`.../alt-a.Zzzz/nbody_class.con.js` and longer) gives 9.7 s, a shorter one 7 s; and `alpha` with only a comment line added to vm/wasm/conma.js does the same. `alpha` as it is gave 7 s at every path tried. The CPU profile of the two modes has the same shape (`Body.pull` and `System.advance`, no time in the collector): the compiled loop is slower. Any change to vm/wasm/conma.js can therefore move nbody_class between the two times on M1; M4 (Apple M4, Node.js v26.13.0) found no such two times at 15 lengths of the path. To be looked at apart from this plan.
 
 ## 5. Other ways, not chosen
 
