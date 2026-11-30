@@ -2,7 +2,7 @@
 
 The plan of a read-eval-print loop (REPL) for ConJS: `conjs/conjs` without a file reads a statement or an expression at a time from the terminal, runs it at once, prints the value of an expression, and keeps the names declared at the top level for the inputs that follow. Written by M1 on 2026-11-30 at the user's request.
 
-**State**: a design, for review and for the user to decide (section 7). Nothing is built.
+**State**: a design. R2 is built (I7, `i7/repl-r2`, 2026-11-30), and tested by joining the inputs into one program until R1 is built; R1, R3 and R4 are not. The user chose to build R2 with a name declared again replacing the old one (section 7, 3).
 
 ## 1. Why there is none
 
@@ -59,14 +59,16 @@ It needs the names of the running program, which the module text has and the `GV
 
 ### R2: the translator translates one input of a REPL
 
-`Sjs_translate_repl text state` (sjs/include/sjs_gen.se, for ConJS): translates one input into the ConMa source of a module whose `main` runs the input and returns its value, with the top-level names of the earlier inputs.
+`Sjs_translate_repl text state` (conjs/include/conjs_repl.se; built by I7 on 2026-11-30): translates one input into the ConMa source of a module whose `main ,(G R)` runs the input and returns its value, with the top-level names of the earlier inputs, and returns that source and the new `state`. `G` is the context of the runtime, the same for every input; `state` is a Dict from the names declared so far to whether they are `const` (null at first). It is in a file of its own, not in sjs/include/sjs_gen.se, since only ConJS uses it, and conjs/conjsc.se does not include it: sjs_gen.se and conjsc.se do not change, so every file translates to the same code as before.
 
-* **Top-level names in a table**: in this mode, a top-level `let`, `const`, `var`, `function` and `class` puts its value into a Dict of the REPL (`R`, passed to `main`) under its name, and a name that is not declared in the input but is in `state` (the names declared so far, with whether they are `const`) reads it from `R`; an assignment to it writes `R`, and an assignment to a `const` one is a TypeError as now. Inside the input, the code is as now; only the names of the top level go through `R`. What a name declared again at the top level does is for the user to decide (section 7).
-* **Functions first**: as in a file, the `function` declarations of the top level of an input are hoisted: their values go into `R` before the statements of the input run, so that `f(); function f() {}` in one input works (I7's review).
+* **Top-level names in a table of Refs**: a top-level `let`, `const`, `var`, `function` and `class` makes its Ref as in a file (`Gen_hoist`; a `const` too, never a const without a Ref), and puts that Ref into `R` under its name as soon as it is made, so that a name declared before an exception stays. A name of `state` is declared in a scope outside the input's, and the input begins by taking its Ref out of `R`. The code of the input is then the code of a file: it reads and writes the Refs, so a function of an earlier input sees what a later input assigns, and an assignment to a `const` one is the SyntaxError of the translator, as in a file. (The plan had `R` hold the values, read and written at each use; holding the Refs leaves the code inside the input as it is.)
+* **A name declared again** in a later input replaces the old one (the user's choice, section 7): the input's declaration is in the inner scope, so it is no SyntaxError; it makes a new Ref and puts it into `R`. Functions of earlier inputs keep reading the old Ref. Declaring a name twice in one input is a SyntaxError, as in one file.
+* **Functions first**: as in a file, the `function` declarations of the top level of an input are hoisted: their values go into their Refs before the statements of the input run, so that `f(); function f() {}` in one input works (I7's review).
 * **No include lines**: the module source it gives has no `(include ...)`, so that the runtime's names stay Undefined and R1 links them to the runtime the REPL already runs.
-* **The value**: the value of the last statement, when it is an expression statement, is returned; else `undefined`.
-* **What it leaves out at first**: `import` and `export` (a REPL is not a module), and the host functions of ConJS (section 5).
-* It reuses the rest of the translator as it is; Gen_conjs_program and the other ways of translating a file do not change, so every program translates to the same code as now (checked by the suites: their logs do not change).
+* **The value**: as the completion value of a script, which Node.js's REPL prints: the value of the last statement that is neither a declaration (`let`, `const`, `var`, `function`, `class`) nor empty, when it is an expression statement; else `undefined`. So `twice(4)` followed by `function twice ...` in one input gives 8, and `1; let x = 2` gives 1. The completion values of `if`, loops and blocks are not taken (`undefined`).
+* **What it leaves out at first**: `import` and `export` (a SyntaxError, `Cannot use import or export in the REPL`), the host functions of ConJS (section 5) and the wasm version of the number functions (sjs_wasm.se). The marks of `async` functions and command lines (`Conjs_async_code`, `Conjs_shell_code`) are taken for each input alone.
+* **Errors of the translator**: the translator throws them with `Sjs_throw`, which prints them and ends the process when the runtime has no context (`sjs_G`). R3 runs the translator after `Sjs_init`, so they are exceptions it catches and prints (`Uncaught SyntaxError: ...`) before it reads the next input.
+* **Tested, until R1 is built,** by conjs/test/repl (`== repl` of conjs/test/run_all.sh). Its translator conjs/test/repl/replc.se (with conjs/test/repl/lang.conf; run by bin/lang-test) reads a file of inputs, each beginning with a line `// >`, translates them in turn with `Repl_translate` (`Sjs_translate_repl` with another name than `main`), joins them into one program that runs them with one `R`, and prints, for each input, its value in the form of Node.js's REPL (`Sjs_inspect`) or `Uncaught` and the exception, as R3 is to print. The cases: values and `undefined`, a string with its quotes, names kept across inputs, an exception and going on, an assignment to a `const`, a name declared again, hoisting in one input, a function that sees a later assignment, destructuring, classes and `extends`, a generator, a task started in one input and joined in another, the value after declarations, a command line, and `import`.
 
 ### R3: the REPL program
 
@@ -101,5 +103,5 @@ On the wasm VM, the functions of a file run on the JavaScript of the host (CONJS
 
 1. Whether to build this, and in this order (R1, R2, then R3 and R4).
 2. The first version without `import` and without host functions (section 5).
-3. A top-level name declared again in a later input (`let x` or `const x` after an earlier `let x`): a SyntaxError, as in one file, or a new declaration that replaces the old one, which is handier when trying things.
+3. A top-level name declared again in a later input (`let x` or `const x` after an earlier `let x`): a SyntaxError, as in one file, or a new declaration that replaces the old one, which is handier when trying things. **Decided** (the user, 2026-11-30, when I7 began R2): it replaces the old one.
 4. How to start it: `conjs/conjs` without a file, `conjs/conjs --repl`, or both.

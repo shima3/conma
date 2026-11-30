@@ -1,0 +1,146 @@
+;; ConJS の対話モード（REPL）の段 R2（docs/dev/CONJS-REPL-PLAN.md の 3 節）：REPL の 1 つの入力を、モジュールのソースにする。
+;; SJS の変換器（sjs_gen.se）と、conjs/conjsc.se と同じ部品を使う。ファイルの変換は使わないので、conjsc.se は include しない。
+;; include するのは、REPL のプログラム（段 R3）と、それまでの試しの変換器 conjs/test/repl/replc.se。
+;;
+;; 入力のソースは、main ,(G R) を定める。G はランタイムの文脈（Sjs_init。REPL の入力のすべてで同じもの）、R は REPL の
+;; Dict で、一番外の名前 → その変数の Ref。入力の一番外の let、const、var、function、class は、ファイルと同じく Ref を作り
+;; （Gen_hoist）、それを R に置く。前の入力の名前は、入力の始めに R から Ref を取り出して、ConMa の変数に結ぶ。入力の中の
+;; コードは、ファイルを変換したものと同じで、名前の Ref を読み書きする。なので、前の入力の関数は、後の入力が代入した値を見る。
+;; 計画の R2 は、R に値を置いて、読み書きのたびに R を引く形だった。Ref を置けば、入力の中のコードを変えずに済む。
+;;
+;; 後の入力で、同じ名前を宣言し直すと、新しい Ref を作って R の名前を置き換える（ユーザーの決定、2026-11-30。計画の 7 節の 3）。
+;; 前の入力の関数は、前の Ref を読み続ける。ひとつの入力の中で宣言し直すのは、ファイルと同じく SyntaxError。
+;;
+;; main は、入力の最後の文が式の文ならその値を、ほかは undefined（__NULL__）を返す。include の行は入れない（ランタイムの名前は
+;; Undefined のまま。段 R1 の __Module_load__ が、動いている REPL のランタイムにつなぐ）。import と export、ホストの関数
+;; （CONJS-HOST-PLAN.md）、数の関数の wasm 版は使わない（計画の 5 節）。
+
+;; text を変換する。state は、前の入力までの一番外の名前の Dict（名前 → const か）で、初めは __NULL__。
+;; 入力のソースと、この入力までの state を返す（state は書き換えない）
+(define Sjs_translate_repl ,(text state)
+  Repl_translate text state "main")
+
+;; Sjs_translate_repl と同じだが、定める関数の名前を name にする（conjs/test/repl の、入力を 1 つのプログラムにつなぐ変換器）
+(define Repl_translate ,(text state name)
+  __Cont_get__ ,(return)
+  ;; 前の入力の async 関数とコマンド行の印（Conjs_async_code、Conjs_shell_code）を残さない
+  __PDict_put__ "conjs_async_js" __NULL__ ,()
+  __PDict_put__ "conjs_shell_at" __NULL__ ,()
+  Sjs_parse_file text "repl" ,(program)
+  Kit_parse_get program "body" ,(body)
+  Gen_has_modules body ,(test__) __if__ test__ (,() Sjs_throw "SyntaxError" "Cannot use import or export in the REPL") ,()
+  Gen_state program ,(g)
+  Kit_code_quote "repl" ,(fq)
+  __Dict_put__ g "file" fq ,()
+  __is_null__ state ,(fresh)
+  __if_then_else__ fresh (,() __Dict_new__) (,() __NULL__ state) ,(state)
+  ;; 前の入力の名前：外側のスコープに宣言して、R の Ref に結ぶ（入力の宣言は内側のスコープなので、置き換えても SyntaxError にならない）
+  __Dict_new__ ,(prev)
+  __LList_cons__ prev __NULL__ ,(outer)
+  __Dict_keys__ state ,(names)
+  Repl_bind_prev g outer state names "" ,(code)
+  __Dict_new__ ,(top)
+  __LList_cons__ top outer ,(scope)
+  Gen_cx __FALSE__ "" "" ,(cx)
+  ;; Gen_block_code_refs と同じ順（Ref を作り、関数の宣言の値を入れてから、文）。const も Ref にする（Ref のない const にしない）。
+  ;; Ref は、作ったらすぐ R に置く（入力が途中で例外を投げても、宣言した名前は残る）
+  Gen_hoist g scope body code ,(code)
+  __Dict_copy__ state ,(next)
+  Repl_put_stmts scope body next code ,(code)
+  Gen_funcdecls g scope body code ,(code)
+  Repl_body g scope body cx code ,(code val)
+  Gen_const_code g ,(consts)
+  Conjs_async_code ,(defs)
+  Conjs_shell_code ,(check)
+  Kit_code_cat4 defs check consts code ,(code)
+  Kit_code_replace_marks code "" ,(code)
+  __String_join_lines__
+    ";; ConJS の REPL の入力を変換したもの（conjs/include/conjs_repl.se）"
+    "" ,(head)
+  Kit_code_cat4 head "(define " name " ,(G R)\n" ,(src)
+  Kit_code_cat5 src code "\n  __NULL__ " val ")\n" ,(src)
+  __NULL__ src next)
+
+;; 前の入力の名前（Seq names）を scope に宣言し、R からその Ref を取り出す手順を acc に足す
+(define Repl_bind_prev ,(g scope state names acc)
+  __Cont_get__ ,(return)
+  __Seq_get__ (,() return acc) names ,(name rest)
+  __Dict_lookup_or__ state name __print_exit_error__ ,(isConst)
+  Gen_declare g scope name isConst ,(var)
+  Kit_code_quote name ,(q)
+  Kit_code_cat5 acc "__Dict_lookup_or__ R " q " __print_exit_error__ ,(" var ,(acc)
+  __String_concat__ acc ") " ,(acc)
+  Repl_bind_prev g scope state rest acc)
+
+;; 入力の一番外の宣言（文の LList stmts）の名前の Ref を R に置く手順を acc に足し、名前を next に入れる
+(define Repl_put_stmts ,(scope stmts next acc)
+  __Cont_get__ ,(return)
+  __is_null__ stmts ,(test__) __if__ test__ (,() return acc) ,()
+  __LList_uncons__ __print_exit_error__ stmts ,(s rest)
+  Kit_parse_get s "t" ,(t)
+  __String_equal__ t "funcdecl" ,(test__) __if__ test__
+    (,()
+      Kit_parse_get s "name" ,(name)
+      __LList_cons__ name __NULL__ ,(names)
+      Repl_put_names scope names __FALSE__ next acc ,(acc)
+      Repl_put_stmts scope rest next acc ,(c)
+      return c) ,()
+  __String_equal__ t "decl" ,(isDecl)
+  __unless__ isDecl (,() Repl_put_stmts scope rest next acc ,(c) return c) ,()
+  Kit_parse_get s "kind" ,(kind)
+  __String_equal__ kind "const" ,(isConst)
+  Kit_parse_get s "decls" ,(decls)
+  Repl_decl_names decls __NULL__ ,(names)
+  Repl_put_names scope names isConst next acc ,(acc)
+  Repl_put_stmts scope rest next acc)
+
+;; 宣言子の LList decls の名前（分割代入の形の名前も）
+(define Repl_decl_names ,(decls acc)
+  __Cont_get__ ,(return)
+  __is_null__ decls ,(test__) __if__ test__ (,() return acc) ,()
+  __LList_uncons__ __print_exit_error__ decls ,(d rest)
+  Kit_parse_get d "target" ,(target)
+  Gen_pattern_names target acc ,(acc)
+  Repl_decl_names rest acc)
+
+(define Repl_put_names ,(scope names isConst next acc)
+  __Cont_get__ ,(return)
+  __is_null__ names ,(test__) __if__ test__ (,() return acc) ,()
+  __LList_uncons__ __print_exit_error__ names ,(name rest)
+  Kit_code_lookup scope name ,(var c)
+  Kit_code_quote name ,(q)
+  Kit_code_cat5 acc "__Dict_put__ R " q " " var ,(acc)
+  __String_concat__ acc " ,() " ,(acc)
+  __Dict_put__ next name isConst ,()
+  Repl_put_names scope rest isConst next acc)
+
+;; 入力の文の並び body の手順を acc に足したものと、入力の値の被演算子。値は、Node.js の REPL（スクリプトの完了値）と同じく、
+;; 宣言（let、const、var、function、class）と空の文のほかで最後の文が、式の文なら、その式の値。ほかは __NULL__（undefined）。
+;; なので、`twice(4)` の後に `function twice ...` を書いた入力の値は 8。if や for の値（完了値）は取らない
+(define Repl_body ,(g scope body cx acc)
+  __Cont_get__ ,(return)
+  Kit_lex_reverse body ,(rev)
+  Repl_split rev __NULL__ ,(init last after)
+  __is_null__ last ,(test__) __if__ test__ (,() Gen_stmts g scope body cx acc ,(c) return c "__NULL__") ,()
+  Gen_stmts g scope init cx acc ,(acc)
+  ;; Gen_stmt_plain の式の文と同じく、式が位置を入れなかったランタイムの呼び出しには、文の位置を入れる
+  Kit_parse_get last "expr" ,(e)
+  Gen_expr g scope e ,(c v)
+  Kit_code_sinfo_fill g last c ,(c)
+  __String_concat__ acc c ,(acc)
+  Gen_stmts g scope after cx acc ,(acc)
+  __NULL__ acc v)
+
+;; 文の逆順の LList rev を、値を取る式の文 last と、その前の文 init と、後の宣言 after（どちらも順のまま）に分ける。
+;; 値を取る文がなければ、last は __NULL__
+(define Repl_split ,(rev after)
+  __Cont_get__ ,(return)
+  __is_null__ rev ,(test__) __if__ test__ (,() return __NULL__ __NULL__ __NULL__) ,()
+  __LList_uncons__ __print_exit_error__ rev ,(s rest)
+  Kit_parse_get s "t" ,(t)
+  Kit_lex_in_words t "decl funcdecl empty" ,(skip)
+  __if__ skip (,() __LList_cons__ s after ,(after) Repl_split rest after ,(i l a) return i l a) ,()
+  __String_equal__ t "expr" ,(isExpr)
+  __unless__ isExpr (,() return __NULL__ __NULL__ __NULL__) ,()
+  Kit_lex_reverse rest ,(init)
+  __NULL__ init s after)
