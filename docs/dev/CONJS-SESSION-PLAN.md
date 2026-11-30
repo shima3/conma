@@ -2,7 +2,7 @@
 
 The plan of making a crossing between a host function of ConJS and the VM cost a time that does not grow with the values the call has received so far. Written by M1 on 2026-11-30 at the user's request, after stage H10b of [CONJS-HOST-PLAN.md](CONJS-HOST-PLAN.md) (its section 40, on `alpha`) found the second program that this slowness made far slower on the host than in ConMa.
 
-**State**: the user decided to build it in the order A, B, C (decision 1 of section 6, 2026-11-30). Step A is built on `m1/session-a` (section 4, Measured).
+**State**: the user decided to build it in the order A, B, C (decision 1 of section 6, 2026-11-30). Step A is in `alpha` (shima3/conma#110). Step B is built on `m1/session-b`, with the check mode run by conjs/test (decision 3, 2026-11-30; section 4, Measured).
 
 ## 1. Why
 
@@ -95,6 +95,21 @@ M1 (Apple M1, the wasm VM, user + sys, best of 3, alternately with `alpha` 301c4
 The cut (20 %, 26 %, 37 %) is larger than the sixth that section 4 expected, as the old `$refresh` also took a snapshot of each copy (`$ents`, a third of whose 33 % goes with it), and grows with N as the time that does not depend on N (the translation, the start) weighs less (M4's review of shima3/conma#110, which measured 20 % and 26 % on Apple M4).
 
 nbody_class (20,000,000) takes either about 7 s or about 9.7 s on the host, and which depends on the lengths of texts, not on what step A does: with step A, a path of the program longer than a length (`.../alt-a.Zzzz/nbody_class.con.js` and longer) gives 9.7 s, a shorter one 7 s; and `alpha` with only a comment line added to vm/wasm/conma.js does the same. `alpha` as it is gave 7 s at every path tried. The CPU profile of the two modes has the same shape (`Body.pull` and `System.advance`, no time in the collector): the compiled loop is slower. Any change to vm/wasm/conma.js can therefore move nbody_class between the two times on M1; M4 (Apple M4, Node.js v26.13.0) found no such two times at 15 lengths of the path. To be looked at apart from this plan.
+
+### Measured: step B
+
+M1 (as for step A), alternately with `alpha` 182eb10, which has step A:
+
+| Program | `alpha` (step A) | step B |
+|---|---:|---:|
+| q109, N = 1,000 | 0.92 s | 0.57 s |
+| q109, N = 3,000 | 5.61 s | 2.36 s |
+| q109, N = 10,000 (one round) | 68.0 s | 28.7 s |
+| strings, dict, hof, json, exceptions, tasks, nbody_class (conjs/bench) | | the same within 3 %, or faster (nbody_class 6.55 s and 6.01 s) |
+
+The check mode found one write that the plan had not listed: `$fillArray` and `$fillObject` wrote each element right after its `$outv`, and an `$outv` can cross to the VM (`$htOut` of a task made on the host, q104/a5); the crossing sent the mark and cleared it, and the writes after it had none. They now make all the values first, then write.
+
+In the check mode (`CONJS_HOST_CHECK=1`), the programs of H9 to H10b of M1 (q104 to q108) give what they give in ConMa, but for the two known stops (q105/w1, q106/n11), and conjs/bench at small sizes gives what it gives without the mode.
 
 ## 5. Other ways, not chosen
 

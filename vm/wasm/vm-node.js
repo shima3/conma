@@ -631,6 +631,8 @@ async function main() {
     hostProc: makeHostProc(() => vm),
     buildModule: (source, cwd, core) => buildModule(wasm, source, cwd, core),
     asyncScope,
+    // A test of the host functions of ConJS (step B of docs/dev/CONJS-SESSION-PLAN.md)
+    sessionCheck: process.env.CONJS_HOST_CHECK !== undefined,
     // As the native VM: SIGINT ends this process until the VM traps it.
     trapInterrupt: (v) => {
       if (process.listenerCount("SIGINT") > 0) return;

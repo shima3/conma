@@ -67,6 +67,9 @@
 // the absolute path file (rt.asyncScope; section 34 of docs/dev/CONJS-HOST-PLAN.md): vm-node.js gives a
 // require from that file and a console that writes in order with the output of the program. Without
 // it, they get the console of the page and no require.
+// sessionCheck, if true, makes every session put in the mode of rt.touchOnly() also compare all its
+// objects at each message, and stop the call when one changed without rt.touch (a test of the host
+// functions that mark their writes; vm-node.js sets it from CONJS_HOST_CHECK).
 // jsDone(vm), if given, is called when the result of a call of JavaScript
 // (__JS_call__, the builtin js of ConSh) has been given to the VM: the host
 // should run the VM again if it was IDLE. While vm.jsPending() > 0, the host
@@ -1857,7 +1860,7 @@ var ConMaVM = (function () {
   }
 
   function create(wasmModule, write, hooks) {
-    const { inputNeeded, fileNeeded, dirNeeded, jsDone, hostFs, hostProc, trapInterrupt, buildModule, jsRemote, asyncScope } = hooks || {};
+    const { inputNeeded, fileNeeded, dirNeeded, jsDone, hostFs, hostProc, trapInterrupt, buildModule, jsRemote, asyncScope, sessionCheck } = hooks || {};
     const defaults = defaultHostFunctions();
     const hostFunctions = Object.assign(defaults.f, (hooks && hooks.hostFunctions) || {});
     const hostFeatures = defaults.features.concat((hooks && Array.isArray(hooks.hostFeatures) && hooks.hostFeatures) || []);
@@ -2221,6 +2224,9 @@ var ConMaVM = (function () {
     const NODE = Symbol("node");
     const SEEN = Symbol("seen");
     const CHANGED = Symbol("changed");
+    // In the mode of rt.touchOnly(), a message to the VM looks only at the objects marked by rt.touch
+    // (TOUCHED marks those in the list), instead of all of them.
+    const TOUCHED = Symbol("touched");
     class VmRef {
       constructor(value) { this.value = value; }
     }
@@ -2434,6 +2440,21 @@ var ConMaVM = (function () {
         for (const o of l) delete o[CHANGED];
         return l;
       },
+      // Send to the VM, from now on in the running call, only the objects marked by rt.touch(o) after they
+      // were written (step B of docs/dev/CONJS-SESSION-PLAN.md). An object that is not yet a node (made
+      // by rt.dict or rt.ref in this call) needs no mark: it goes to the VM whole when it first goes.
+      touchOnly() {
+        const ss = jsfnSession;
+        if (!ss) throw new Error("rt.touchOnly: no call of the VM is running");
+        ss.touchOnly = true;
+      },
+      touch(o) {
+        const ss = jsfnSession;
+        if (ss && o !== null && typeof o === "object" && NODE in o && !o[TOUCHED]) {
+          o[TOUCHED] = true;
+          ss.touched.push(o);
+        }
+      },
     };
     function jsfnNumber(v) {
       return v.x === "NaN" ? NaN : v.x === "Infinity" ? Infinity : v.x === "-Infinity" ? -Infinity : -0;
@@ -2443,7 +2464,7 @@ var ConMaVM = (function () {
       return p === null || p === Object.prototype;
     }
     class JsfnSession {
-      constructor() { this.objs = []; this.changed = []; }
+      constructor() { this.objs = []; this.changed = []; this.touchOnly = false; this.touched = []; }
       // A value the VM wrote
       value(v) {
         if (v === null) return undefined;
@@ -2511,22 +2532,39 @@ var ConMaVM = (function () {
         };
         const base = this.objs.length;
         const w = [];
-        for (let i = 0; i < base; i++) {
-          const o = this.objs[i];
-          if (o instanceof VmRef) {
-            if (!Object.is(o.value, o[SEEN])) {
-              w.push([i, { r: enc(o.value) }]);
-              o[SEEN] = o.value;
-            }
-            continue;
-          }
+        // The object o changed since the VM last saw it
+        const changed = (o) => {
+          if (o instanceof VmRef) return !Object.is(o.value, o[SEEN]);
           const now = Object.entries(o);
           const before = o[SEEN];
-          if (now.length !== before.length || now.some(([k, v], j) => k !== before[j][0] || !Object.is(v, before[j][1]))) {
-            w.push([i, { d: now.map(([k, v]) => [k, enc(v)]) }]);
+          return now.length !== before.length || now.some(([k, v], j) => k !== before[j][0] || !Object.is(v, before[j][1]));
+        };
+        const send = (o) => {
+          if (!changed(o)) return;
+          if (o instanceof VmRef) {
+            w.push([o[NODE], { r: enc(o.value) }]);
+            o[SEEN] = o.value;
+          } else {
+            const now = Object.entries(o);
+            w.push([o[NODE], { d: now.map(([k, v]) => [k, enc(v)]) }]);
             o[SEEN] = now;
           }
-        }
+        };
+        if (this.touchOnly) {
+          const l = this.touched;
+          this.touched = [];
+          for (const o of l) {
+            delete o[TOUCHED];
+            if (o[NODE] < base) send(o);
+          }
+          if (sessionCheck)
+            for (let i = 0; i < base; i++)
+              if (changed(this.objs[i])) {
+                const m = `rt.touch: the object of node ${i} changed without rt.touch`;
+                if (typeof console !== "undefined") console.error(`conma: ${m}`);
+                throw new Error(m);
+              }
+        } else for (let i = 0; i < base; i++) send(this.objs[i]);
         return Object.assign(head(enc), { w, n: made });
       }
     }
