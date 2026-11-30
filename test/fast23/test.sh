@@ -7,11 +7,14 @@ resolve test.se m1.se m2.se m3.se
 vm="${CONMA_VM:-python}"
 [ "$vm" = transpiled ] && vm=rust
 [ "$vm" = wasm ] && vm=rust
+# 標準入力はファイルから渡す（パイプにすると、case2 のように読み終える前に終わる case で、書く側が EPIPE になり、Git Bash の echo が
+# 「write error」を出すことがあった。CI の windows のジョブ。I7、shima3/conma#120）
+{ tr '\n' ' ' < $tmp/m1.module.se; echo; tr '\n' ' ' < $tmp/m2.module.se; echo; tr '\n' ' ' < $tmp/m3.module.se; echo; } > $tmp/in.txt
 for c in case1 case2
 do
   log=$c.$vm.log
   [ -f $log ] || log=$c.log
-  { tr '\n' ' ' < $tmp/m1.module.se; echo; tr '\n' ' ' < $tmp/m2.module.se; echo; tr '\n' ' ' < $tmp/m3.module.se; echo; } | PYTHONUNBUFFERED=1 ../../bin/vm $tmp/test.module.se $c > $tmp/$c.log 2>&1
+  PYTHONUNBUFFERED=1 ../../bin/vm $tmp/test.module.se $c < $tmp/in.txt > $tmp/$c.log 2>&1
   echo "exit: $?" >> $tmp/$c.log
   diff $log $tmp/$c.log
 done
