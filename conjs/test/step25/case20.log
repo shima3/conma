@@ -1,0 +1,2 @@
+conjs: SyntaxError: a command line at 2:8: a name with $ is not a variable (write $NAME for an environment variable): $HOME
+exit: 2

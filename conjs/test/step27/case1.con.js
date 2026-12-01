@@ -20,18 +20,18 @@ $ cat rev.txt err2.txt
 function up(args, input, output) {
   for (const x of input) output.push(x.toUpperCase());
 }
-$ $up < sorted.txt > up.txt
+$ ${up} < sorted.txt > up.txt
 $ cat up.txt
-$ printf "d\n" | $up >> up.txt
+$ printf "d\n" | ${up} >> up.txt
 let u;
-$ cat < up.txt | $up >$ [...u]
+$ cat < up.txt | ${up} >$ [...u]
 console.log(u);
 // 要素はそのまま String(x) にして 1 行ずつ
 function nums(args, input, output) {
   output.push(1);
   output.push([2, 3]);
 }
-$ $nums > n.txt
+$ ${nums} > n.txt
 console.log(JSON.stringify(fs.readFile("n.txt")));
 // <$ や >$ と組み合わせる
 const lines = ["y", "x"];

@@ -58,6 +58,14 @@ if [ "${CONMA_VM:-wasm}" = wasm ]; then
   # コマンド行の見本（conjs/examples の logreport、todos、wordcounts）：ConJS 版と Bash 版が、同じ出力になる
   echo "== shell-examples"
   bash shell-examples/test.sh
+  # 環境変数の名前（docs/dev/CONJS-SHELL-PLAN.md の 22 節）：Windows（OS が Windows_NT）では、Node.js、cmd、PowerShell と同じく、
+  # 大文字と小文字を区別しない（Windows が付ける名前は Path で、PATH にするのは Git Bash だけ。I7 のレビュー、shima3/conma#126）。
+  # ほかでは区別する。OS を置いて、また消して動かし、どの機械でも同じ出力になる
+  echo "== step25 (env names)"
+  (cd step25 && OS=Windows_NT Conjs_Test_Mixed=v ../../conjs env-names.con.js 2>&1; echo "exit: $?") \
+    | diff - <(printf '%s\n' 'v v v' 'v' 'exit: 0')
+  (cd step25 && env -u OS Conjs_Test_Mixed=v ../../conjs env-names.con.js 2>&1; echo "exit: $?") \
+    | diff - <(printf '%s\n' 'undefined v undefined' 'CONJS_TEST_MIXED: environment variable not set' 'exit: 0')
   # コマンド行と Queue（docs/dev/CONJS-SHELL-PLAN.md の D15）：new Function を止めると、ConMa 版がないので、始めで止まる
   echo "== step25 (no eval)"
   for c in case7 case8

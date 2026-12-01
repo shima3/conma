@@ -32,7 +32,7 @@ function f(args, input, output) {
   for (const v of input) output.push(v.toUpperCase());
 }
 let u0, u;
-$ printf "a\nb\n" | $f >$ [u0, ...u]
+$ printf "a\nb\n" | ${f} >$ [u0, ...u]
 console.log(u0 === obj, u);
 // 動かないものの出力は入らない
 let z = "before";
@@ -53,7 +53,7 @@ function up(args, input, output) {
   for (const v of input) output.push(v.toUpperCase());
 }
 let fk = ["x"];
-$ $up <$ fk >$ [...fk]
+$ ${up} <$ fk >$ [...fk]
 console.log(fk);
 let pr = ["q", "p"];
 $ false || sort <$ pr | cat >$ [...pr]

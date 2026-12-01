@@ -11,7 +11,7 @@ console.log(s);
 function f(args, input, output) {
   for (const x of input) output.push(`<${x}>`);
 }
-$ $f <$ [header, one] | cat
+$ ${f} <$ [header, one] | cat
 // 同じ名前に戻す
 let r = ["z", "y"];
 $ sort <$ [...r] >$ [...r]

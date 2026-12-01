@@ -1,2 +1,2 @@
-conjs: SyntaxError: a command line at 3:3: $fn${...}: a command function is $ and the name of a variable
+conjs: SyntaxError: a command line at 3:8: a $ is ${name}, ${name.member} or $NAME of the environment (write \$ for the character)
 exit: 2

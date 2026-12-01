@@ -4,10 +4,10 @@ $ echo x > nodir/x.txt || echo recovered
 function up(args, input, output) {
   for (const x of input) output.push(x.toUpperCase());
 }
-$ $up < nofile.txt || echo recovered
+$ ${up} < nofile.txt || echo recovered
 // >$ のキューは閉じる（読み手は終わる）
 let q;
-$ $up < nofile.txt >$ q || echo recovered
+$ ${up} < nofile.txt >$ q || echo recovered
 console.log([...q]);
 // となりあう外部コマンドは一緒に始めるので、どれかのファイルを開けなければ、どれも動かない
 $ cat < nofile.txt | wc -l || echo recovered
@@ -17,10 +17,10 @@ function note(args, input, output) {
   for (const x of input) output.push(x);
 }
 $ printf "a\n" > in.txt
-$ $note < in.txt | $note > nodir/x.txt || echo recovered
-$ cat < nofile.txt | $note
+$ ${note} < in.txt | ${note} > nodir/x.txt || echo recovered
+$ cat < nofile.txt | ${note}
 // 出力を開けないとき、開いた入力のファイルは閉じる
-$ $note < in.txt > nodir/x.txt || echo recovered
+$ ${note} < in.txt > nodir/x.txt || echo recovered
 try {
   $ cat < nofile.txt
 } catch (e) {

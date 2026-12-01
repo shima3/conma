@@ -34,10 +34,10 @@ function slow(args, input, output) {
 
 console.log("Requests by status:");
 const lines = fs.readLines(log);
-$ $fields <$ lines | $countBy status | sort -k2
+$ ${fields} <$ lines | ${countBy} status | sort -k2
 
 console.log("Slow requests (over 100 ms):");
-$ cat ${log} | $fields | $slow 100 | sort -rn
+$ cat ${log} | ${fields} | ${slow} 100 | sort -rn
 
 let errors;
 $ grep " 5[0-9][0-9] " ${log} >$ errors

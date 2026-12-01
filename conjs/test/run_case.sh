@@ -6,6 +6,9 @@
 # ステップに copy.txt があれば、一時ディレクトリに写してから動かす（ファイルを書くステップ。同じワークツリーで、いくつかの
 # テストを同時に流しても混ざらない）。server.py もあれば、写した所で HTTP のサーバとして立て（ポートは port.txt）、
 # 終わったら止める（4.4 節、段階 P5。step9 の fetch）
+# 環境変数 CONJS_TEST_SET：step25 の case19 が、ConJS の $NAME で読む（docs/dev/CONJS-SHELL-PLAN.md の 22 節）。空白を含む値は、
+# コマンド行で 1 つの語になる。HOME や PATH は、Windows の Git Bash が書き換えるので使わない（I7 のレビュー、shima3/conma#126）
+export CONJS_TEST_SET="a b"
 here="$(cd "$(dirname "$0")"; pwd)"
 step="$1"
 if [ ! -f "$here/$step/copy.txt" ]; then

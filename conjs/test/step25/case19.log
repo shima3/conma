@@ -1,0 +1,14 @@
+T n2 undefined
+T:in
+T:a,b
+T:HEY
+T:P
+quoted
+TypeError the property tag of an object is not a function
+same a b
+joined
+$CONJS_TEST_SET $CONJS_TEST_SET
+string true undefined default
+true
+CONJS_TEST_NOT_SET: environment variable not set
+exit: 0
