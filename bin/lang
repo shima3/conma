@@ -1,11 +1,13 @@
 #!/bin/bash
 # bin/lang: ConMa に変換する言語のプログラムを、変換して動かす（docs/dev/PLATFORM-PLAN-ja.md の 4.3 節、段階 P4。言語キット）。
 #   bin/lang [--emit] 言語のディレクトリ ファイル [引数 ...]
+#   bin/lang 言語のディレクトリ     対話モード（lang.conf の repl）
 #   bin/lang --version     ConMa の版を出す（bin/version。2026-11-24）
 # ファイルの後の引数は、変換したプログラムの main に渡す（ConJS の argv。docs/dev/PLATFORM-PLAN-ja.md の 4.8 節、段階 P8）。
 # 言語のディレクトリ（sjs、conjs など）の lang.conf に、言語の名前（name）、変換器（translator。ディレクトリからの相対パス）、
 # include の並び（include。リポジトリのルートからの相対パスを空白で区切る）、ファイルの拡張子（ext。bin/lang-test が使う）、
-# 既定の VM（vm。なくてもよい。CONMA_VM がないときに動かす VM。ConJS は wasm。段階 P10、4.14 節）を「名前=値」の行で書く（# で始まる行は飛ばす。
+# 既定の VM（vm。なくてもよい。CONMA_VM がないときに動かす VM。ConJS は wasm。段階 P10、4.14 節）、対話モードのプログラム（repl。
+# なくてもよい。ディレクトリからの相対パスの ConMa のプログラム）を「名前=値」の行で書く（# で始まる行は飛ばす。
 # シェルとしては読まない）。変換器のモジュールは、ソースか VM（フロントエンドを持つ）が新しくなったときだけ作り直し、
 # bin/cache-dir の場所に「name」c.module.se として置く（作るのに数秒かかる）。一時ファイルに作ってから mv で置き換えるので、
 # 同時に動く bin/lang が作りかけのモジュールを読むことはない。変換は Rust 版の VM（vm/target/release/conma）で行い、それが
@@ -44,11 +46,11 @@ fi
 stale() { local s; for s in "${stamps[@]}"; do [ "$s" -nt "$1" ] && return 0; done; return 1; }
 emit=
 if [ "$1" = --emit ]; then emit=yes; shift; fi
-if [ $# -lt 2 ]; then echo "usage: lang [--emit] language-directory file [argument ...]" >&2; exit 2; fi
+if [ $# -lt 1 ] || { [ $# -lt 2 ] && [ -n "$emit" ]; }; then echo "usage: lang [--emit] language-directory file [argument ...]" >&2; exit 2; fi
 dir="$(cd "$1" && pwd)" || exit 2
 file="$2"
-shift 2
-name= translator= include= defvm=
+if [ $# -ge 2 ]; then shift 2; else shift; fi
+name= translator= include= defvm= repl=
 while IFS= read -r line || [ -n "$line" ]; do
   case "$line" in
     ''|'#'*) ;;
@@ -57,6 +59,7 @@ while IFS= read -r line || [ -n "$line" ]; do
     include=*) include="${line#include=}" ;;
     ext=*) ;;   # ファイルの拡張子（bin/lang-test が読む）
     vm=*) defvm="${line#vm=}" ;;
+    repl=*) repl="${line#repl=}" ;;
     *) echo "lang: $dir/lang.conf: unknown line: $line" >&2; exit 2 ;;
   esac
 done < "$dir/lang.conf" || exit 2
@@ -66,6 +69,27 @@ vm="${CONMA_VM:-$defvm}"
 if [ -z "$emit" ] && [ "$vm" = wasm ] && [ ! -f "$wasm" ]; then
   echo "lang: $name runs on the wasm VM: build it with vm/wasm/build.sh (it needs Node.js and rustup target add wasm32-unknown-unknown)" >&2
   exit 2
+fi
+inc=() dirs=()
+for d in $include; do inc+=(--include "$root/$d"); dirs+=("$root/$d"); done
+# 対話モード（ファイルなし。ConJS は docs/dev/CONJS-REPL-PLAN.md の段 R3）：lang.conf の repl のプログラムを、変換器と同じく、
+# ソースか VM が新しくなったときだけモジュールにして（bin/cache-dir の「name」-repl.module.se）、VM で動かす。対話モードは
+# bin/lang.cjs を通さないので、このキャッシュの決まりは、ここだけにある
+if [ -z "$file" ]; then
+  if [ -z "$repl" ]; then echo "lang: $name has no interactive mode (repl in $dir/lang.conf): give a file" >&2; exit 2; fi
+  module="$("$root/bin/cache-dir")/${name}-repl.module.se" || exit 1
+  if [ ! -s "$module" ] || [ -n "$(find "${dirs[@]}" "$root/include/ext" "$root/include" "$dir/$repl" \( -name '*.se' -o -type d \) -newer "$module")" ] ||
+     stale "$module"; then
+    module_tmp=$(mktemp "$module.XXXXXX") || exit 1
+    if ! "${tr[@]}" build "${inc[@]}" "$dir/$repl" > "$module_tmp"; then rm -f "$module_tmp"; exit 1; fi
+    mv -f "$module_tmp" "$module" || { rm -f "$module_tmp"; exit 1; }
+  fi
+  case "$vm" in
+    wasm) exec "$root/vm/wasm/vm-wasm.sh" --main "$module" ;;
+    python) exec "$root/bin/vm" --main "$module" ;;
+    ''|rust|transpiled) exec "${CONMA_RUNNER:-$conma}" --main "$module" ;;
+    *) echo "lang: CONMA_VM (or vm of lang.conf) must be empty, rust, transpiled, wasm or python, not \"$vm\"" >&2; exit 2 ;;
+  esac
 fi
 # wasm 版で動かすなら、Node.js の bin/lang.cjs が、変換から実行までを 1 つのプロセスでする（I7 の試み、2026-11-25。
 # CONMA_LANG_SH=1 で、この台本のままにする）。スタックの大きさは vm/wasm/vm-wasm.sh と同じに決める。
@@ -78,8 +102,6 @@ if [ -z "$emit" ] && [ "$vm" = wasm ] && [ -z "$CONMA_LANG_SH" ] && [ "${CONMA_W
   if command -v cygpath > /dev/null && [ "$have" -gt 8192 ]; then have=8192; fi
   exec node --stack-size=$((have * 9 / 10)) "$root/bin/lang.cjs" "$root" "$dir" "$name" "$translator" "$include" "$file" "$@"
 fi
-inc=() dirs=()
-for d in $include; do inc+=(--include "$root/$d"); dirs+=("$root/$d"); done
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/lang.XXXXXX")" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 # キャッシュの決まり（モジュールの名前、作り直す条件、ハッシュ）は、wasm 版で動かすときの bin/lang.cjs にも書いてある。変えるときは両方を変える

@@ -2,6 +2,7 @@
 # ConJS のファイルを ConMa に変換して動かす（docs/dev/PLATFORM-PLAN-ja.md の 4.2 節。段階 P3b）。
 #   conjs/conjs [--emit] file.con.js [引数 ...]
 #   conjs/conjs --version     ConMa の版を出す（bin/version。2026-11-24）
+#   conjs/conjs               対話モード（REPL。conjs/repl.se。docs/dev/CONJS-REPL-PLAN.md の段 R3）
 # ファイルの後の引数は、プログラムの argv になる（段階 P8）。
 # --emit を付けると、動かさずに、変換した ConMa のソースを出す。変換は Rust 版の VM（vm/target/release/conma）で行い、
 # 変換したプログラムは CONMA_VM の VM で動かす：なし（Rust 版）、wasm（vm/wasm/vm-wasm.sh。Node.js）、python（bin/vm）。
@@ -29,6 +30,6 @@ if [ "$1" = --emit ]; then [ $# -eq 2 ] || { echo "usage: conjs [--emit] file.co
   conjs="$(cd "$(dirname "$0")"; pwd)"
   exec "${conjs%/*}/bin/lang" --emit "$conjs" "$2"
 fi
-[ $# -ge 1 ] || { echo "usage: conjs [--emit] file.con.js [argument ...]" >&2; exit 2; }
+# ファイルなしなら、対話モード（REPL。docs/dev/CONJS-REPL-PLAN.md の段 R3。conjs/repl.se）
 conjs="$(cd "$(dirname "$0")"; pwd)"
 exec "${conjs%/*}/bin/lang" "$conjs" "$@"

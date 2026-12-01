@@ -1,0 +1,11 @@
+8
+1
+2
+undefined
+undefined
+hi
+undefined
+'there'
+Uncaught SyntaxError: Cannot use import or export in the REPL
+2
+exit: 0

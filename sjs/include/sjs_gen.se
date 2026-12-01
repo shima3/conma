@@ -686,7 +686,7 @@
 ;;   (,() __Cont_get__ ,(brk) __Ref_new__ __NULL__ ,(loop) __Ref_set__ loop (,() 条件 Sjs_truthy t ,(b)
 ;;     __if__ b (,() (,() __Cont_get__ ,(cnt) 本体 __nop__) ,() 更新 __Ref_get__ loop ,(l) l)) ,() __Ref_get__ loop ,(l) l) ,()
 ;; testCode と testVal が条件（testVal が null なら、いつも真）、body は本体を作る関数（cx を受け取り、手順の並びを返す）、
-;; updateCode は更新の手順の並び
+;; updateCode は更新の手順の並び。g の "check"（ConJS の REPL の入力だけ。conjs/include/conjs_repl.se）があれば、各回の条件の前に置く
 (define Gen_loop ,(g cx testCode testVal body updateCode)
   Kit_code_temp g "brk" ,(brk)
   Kit_code_temp g "cnt" ,(cnt)
@@ -716,7 +716,8 @@
   __if_then_else__ usesH (,() Kit_code_cat4 c "\tSjs_handlers ,(" h ") ") (,() __NULL__ c) ,(c)
   Kit_code_cat3 c "__Ref_new__ __NULL__ ,(" loop ,(c)
   Kit_code_cat3 c ") __Ref_set__ " loop ,(c)
-  Kit_code_cat3 c " (,() " testCode ,(c)
+  __Dict_lookup_or__ g "check" (,(k) __NULL__ "") ,(check)
+  Kit_code_cat4 c " (,() " check testCode ,(c)
   __is_null__ testVal ,(always)
   __if_then_else__ always
     (,() __NULL__ "" "__TRUE__")
@@ -1351,7 +1352,9 @@
   __String_equal__ name "undefined" ,(test__) __if__ test__ (,() return "" "__NULL__") ,()
   Gen_note_free g name ,()
   Kit_code_quote name ,(q)
-  Kit_code_cat5 "\tSjs_global G " q " ,(" v ") " ,(c)
+  ;; ConJS の REPL の入力（conjs/include/conjs_repl.se）は、後の入力で宣言する名前も読めるように、"globalGet" を置く
+  __Dict_lookup_or__ g "globalGet" (,(k) __NULL__ "\tSjs_global G ") ,(gf)
+  Kit_code_cat5 gf q " ,(" v ") " ,(c)
   __NULL__ c v)
 
 ;; 名前に値 val を入れる手順
@@ -1369,7 +1372,9 @@
   __unless__ global (,() Kit_code_cat5 "__Ref_set__ " var " " val " ,() " ,(c) return c) ,()
   Gen_note_free g name ,()
   Kit_code_quote name ,(q)
-  Kit_code_cat5 "\tSjs_set_global G " q " " val " ,() ")
+  ;; ConJS の REPL の入力は "globalSet" を置く（Gen_read の "globalGet" と同じ）
+  __Dict_lookup_or__ g "globalSet" (,(k) __NULL__ "\tSjs_set_global G ") ,(sf)
+  Kit_code_cat5 sf q " " val " ,() ")
 
 ;; 大域の名前 name を、g の "free"（Dict）があれば、そこに入れる（ConJS の async 関数の本体の名前を確かめるため。
 ;; conjs/include/conjs_async.se の Conjs_async_free_names。docs/dev/CONJS-HOST-PLAN.md の 34 節）
@@ -2090,6 +2095,9 @@
       Gen_cx_with fcx "retH" h ,(fcx)
       Gen_block_code g inner stmts fcx ,(code)
       Kit_code_cat4 "\tSjs_handlers ,(" h ") " code) ,(bodyCode)
+  ;; g の "check"（ConJS の REPL の入力だけ）があれば、本体の始めに置く（Gen_loop と同じ）
+  __Dict_lookup_or__ g "check" (,(k) __NULL__ "") ,(check)
+  __String_concat__ check bodyCode ,(bodyCode)
   __Dict_put__ g "asyncGen" savedAsyncGen ,()
   Kit_code_temp g "t" ,(v)
   Kit_code_quote name ,(qn)

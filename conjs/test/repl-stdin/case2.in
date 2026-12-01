@@ -1,0 +1,14 @@
+function sq(n) {
+  return n * n
+}
+let a = [1,
+2]
+a.map(sq)
+let s = `x
+y`
+s
+if (true) {
+  a.length
+}
+
+foo(

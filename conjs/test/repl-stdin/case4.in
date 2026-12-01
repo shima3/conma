@@ -1,0 +1,13 @@
+function f() { return g() }
+f()
+function g() { return 1 }
+f()
+function g() { return 2 }
+f()
+let n = 1
+const readN = () => n
+let n = 2
+readN()
+function setN(v) { n = v }
+setN(3)
+n

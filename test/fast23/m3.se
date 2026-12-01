@@ -1,0 +1,6 @@
+;; A module loaded by test.se that defines Greet, a name that test.se defines too: its main uses its own Greet, and
+;; the Greet of test.se does not change
+(define Greet ,(s)
+  __String_concat__ "HI " s)
+(define main ,(s)
+  Greet s)
