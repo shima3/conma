@@ -2,7 +2,7 @@
 
 The plan of writing shell commands in a ConJS file: a line that begins with `$ ` runs an external command or a command function, with redirections from and to the variables of the program. The user proposed it on 2026-11-26; M2 wrote this plan the same day, with the questions it raises. M1 reviewed it in shima3/conma#94, and the user decided two of the questions after reading the review. On 2026-11-27 the user decided where the queue and the loop of a command line are: both on the host, with the VM changed so that it can hold values of the host (sections 7 and 9). The same day the user decided the form of the queue: a queue can have a parent, and `>>$` makes a new queue whose parent is the old one (section 7). Section 13 records the review and the decisions.
 
-**State**: a plan. Stage S0 is built: S0a, values by reference between the VM and the host, below the language (section 14), and S0b, their use from ConJS (section 15). Stages S1 to S3 are built: the `Queue` (S1a, section 16), the command lines with command functions (S1b, section 17; S2 came with it), and the pipelines with `2>$`, `&&` and `||` (S3, section 18). S4 is left until S1 to S3 are used (D11). Section 12 lists the questions and what the user decided. All of them were decided by 2026-11-27 (D1 to D15; the user's last answers are in section 12).
+**State**: a plan. Stage S0 is built: S0a, values by reference between the VM and the host, below the language (section 14), and S0b, their use from ConJS (section 15). Stages S1 to S3 are built: the `Queue` (S1a, section 16), the command lines with command functions (S1b, section 17; S2 came with it), and the pipelines with `2>$`, `&&` and `||` (S3, section 18). S4 is left until S1 to S3 are used (D11). Section 12 lists the questions and what the user decided. All of them were decided by 2026-11-27 (D1 to D15; the user's last answers are in section 12). Section 22 is a plan of 2026-12-01, built the same day on `m1/shell-vars`: `${a.b.c}` for values of the program, `${f}` and `${obj.method}` as the first word for command functions, and `$NAME` for environment variables, which changes D1, D3 and D12; the user decided its questions F1 to F3 the same day.
 
 ## 1. Why
 
@@ -298,3 +298,67 @@ At the user's request, with the forms of Bash.
     * **Command functions** (the ConJS prelude, `conjs_sh_begin`): the input is `fs.open(f).readLines()`, and the output a `Queue` whose elements a task writes to `fs.open(f, "w" or "a")`, one a line (a string as it is, anything else `String(x)`), as the elements printed to the standard output. `conjs_sh_begin` now runs in the `try` of the line, so that a file it cannot open is the failure of the command; the input is opened before the task of the output starts, and `conjs_sh_end` closes the `Queue` of `>$` when `conjs_sh_begin` threw.
 * **A file that cannot be opened** is the failure of its command, with the message of Bash (`in.txt: No such file or directory`, `Permission denied`, `Is a directory`, `Not a directory`), and that command does not start. Alone, it makes the line fail, which `||` takes and reports as `conjs: ...`, and `catch` gets as an `Error`. In a pipeline the failure is that of its group (section 18): the other command functions run, as in Bash, the failure of a group before the last is reported, and the result is that of the last group. A group of external commands next to each other starts as one pipeline of the OS, and the host opens its files before any of them starts, so when one cannot be opened, none of the group starts, where Bash runs the others (M1's review of shima3/conma#102: the first text said that no command of the line starts, which held only without command functions).
 * **The tests**: conjs/test/step27 (it writes files, so it runs in a temporary directory, `copy.txt`). step26 case3 and case4 have the new messages (`<$ and < are only for the first command of a pipeline`, `2>$, 2> and 2>> are only for external commands`).
+
+## 22. Plan: `${...}` for values of the program, `$NAME` for environment variables (2026-12-01)
+
+**State**: built on `m1/shell-vars` (2026-12-01; the last subsection says what differs from the plan). On 2026-12-01 the user asked for a way to write environment variables on a command line, and, after M1 set out the choices, decided these rules (translated, put together from the user's answers):
+
+* `${name}` stays the value of a variable of the program, and `${a.b.c}`, a member of an object, is allowed too.
+* A first word `${f}` is a command function, and `${obj.method}` a method called as one; `$ $f` goes.
+* With `$` free, `$NAME` is an environment variable, on a command line and in ConJS code.
+
+It changes D1 (no `$HOME`), D3 (`$ $name` for a command function) and D12 (`${...}` holds a variable only), and sections 3 to 5 where they say so.
+
+### Words
+
+* **`${name}`** is the value of the variable `name` of the program, as now (section 4: turned into a string, one argument, never split, never read for quotes).
+* **`${a.b.c}`**: a variable followed by `.name` any number of times, each name of letters, digits, `_` and `$`, not starting with a digit. It reads the members as ConJS does (`a.b.c`), so a member of a host object is read by the host (section 7). A member that is not there gives `undefined`, as in a template literal; only a variable that is not there is a `ReferenceError`. Anything else between the braces (`${a[0]}`, `${a?.b}`, `${f(x)}`, `${ a }`) is still a SyntaxError, and the scan of the line still needs no lexer of JavaScript.
+* **`$NAME`** is the value of the environment variable `NAME` of the program, as the VM has it (on the wasm VM, `process.env` of Node.js, given to the VM when it starts). `NAME` is the longest run of letters, digits and `_` after the `$`, not starting with a digit; `$` does not continue it, so `$A$B` is the value of `A` followed by that of `B`. To put letters right after the value, quote: `"$X"_old`, as in a shell. An environment variable that is not set: F1.
+* **In quotes.** `${...}` and `$NAME` are both read unquoted and in double quotes (`"$HOME/${dir}"` is one word), and neither in single quotes.
+* **Any other `$`** (`$` alone, `$5`, `$-`, `$(`) is a SyntaxError at the line, so that a later stage can give it a meaning (`$(...)` in particular) without changing a program that works. `<$`, `>$`, `>>$` and `2>$` are not words with a `$` in them but redirections, words of their own (sections 6 and 20), and do not change; they still take a name or a pattern of names, not `${...}` nor `a.b`.
+
+### The first word
+
+The form of the first word says which kind of command it is, when the line is translated, as D3 wanted (section 5):
+
+* **`${f}` alone, unquoted**, calls the command function in the variable `f`: `f(args, input, output)`, as `$ $f` does now (sections 5 and 9).
+* **`${obj.method}` alone, unquoted**, calls the method as a command function: `obj.method(args, input, output)`, written as a call of a member, so that `this` in the method is `obj`, as in a call `obj.method(...)` of ConJS (ConJS has classes and `this`, conjs/README.md). Reading the member first and calling the value would lose `this`.
+* Either way, a value that is not a function is a `TypeError` when the line runs, as now.
+* **Any other first word** is a string and an external command, found in `PATH` when it has no `/`: a plain name, `"${cmd}"` (quoted, so the value of `cmd` turned into a string, which takes the place of today's `$ ${cmd}`), `${dir}/tool`, `$EDITOR`, `"$HOME/bin/x"`.
+* The same holds for the first word after `|`, `&&` and `||`. A pipeline still knows which of its commands are functions when it is translated, so the groups of external commands that the host starts as one pipeline of the OS (sections 18 and 21) are made as now.
+
+### `$NAME` in ConJS code
+
+* ConJS keeps names that begin with `$` from declarations, since SJS reads the shell variables of ConSh with them (sjs/README.md; `not in ConJS: a declaration of $a`), and today reading one is a `ReferenceError` (`undefined variable: $HOME`). The plan gives them the same meaning in ConJS as on a command line: `$HOME` reads the environment variable. In SJS they stay the shell variables of ConSh.
+* **How**: SJS already reads `$name` through `Sjs_shell_get` (sjs/include/sjs_rt.se), which calls the function that ConSh puts in the PDict under `"sjs_shell"`. ConJS puts there a function that reads the environment. Next to an operator the value is turned into a number, as SJS does (`Sjs_shell_number`), unless the user decides otherwise (F2).
+* **Where**: on every VM. The VMs have `__OS_get_envDict__` (docs/PRIMITIVES.md), so ConJS code needs no host for it; on the wasm VM that is `process.env`, which vm/wasm/vm-node.js gives the VM when it starts, so that the program and its command lines see the same environment. On a page there is no environment, and every `$NAME` is not set.
+* **Assigning** `$NAME = ...` stays a `TypeError` (`cannot assign to the shell variable`), as in ConJS today (F3).
+* A variable that is not set: F2.
+
+### What it changes
+
+* **The translator of command lines** (conjs/include/conjs_shell.se): the scan of words reads `${a.b.c}` and `$NAME`; the first word `${f}` or `${obj.method}` makes a call of a command function, where `$f` does now, and `$f` as a first word becomes an environment variable. A word with `$NAME` becomes `$NAME` in the ConJS code, read as in ConJS code (below). The words are made in the VM and given to `conma.sh.run` as strings, as now.
+* **ConJS code**: the function in `"sjs_shell"` for ConJS programs (conjs/include/conjs_rt.se).
+* **Programs**: the first words `$f` of conjs/examples and conjs/test become `${f}` (22 lines at the start of a line and 11 after `|`, `&&` and `||`, on 2026-12-01), in the same commit as the translator, or they would run the external command named by the environment variable `f`. No program writes `$ ${cmd}` today. The messages of the SyntaxErrors about the first word (`a command function is $ and the name of a variable`) and their logs in step25 and step26 change.
+* **Documents**: conjs/README.md and README-ja.md (command lines, and `$NAME` in ConJS), and notes in sections 2 to 5 of this plan that point here.
+* **The tests**: new cases in conjs/test step25 for `${a.b.c}` (with a member that is not there, a member of a `Queue`), `${f}` and `${obj.method}` with `this`, `"${cmd}"`, `$NAME` (`HOME`, one the test sets for the run, one not set, `$A$B`, `"$X"_old`), the quotes, and the SyntaxErrors (`$5`, `$` alone, `${a[0]}`); and a case for `$NAME` in ConJS code on the wasm VM and on another VM.
+
+### The questions, decided
+
+The user took M1's suggestions on 2026-12-01 (「それで進めて」): F1 the `Error`, F2 `undefined` and a string, F3 later.
+
+
+* **F1.** An environment variable that is not set, on a command line: an `Error` when the line runs, as `set -u` of Bash gives, or an empty string, as Bash gives without it? M1 suggests the `Error`: a misspelled name would otherwise pass an empty argument, and an old `$ $f` left unchanged would run a command with an empty name. A program that wants a default writes it in ConJS (`const ed = $EDITOR ?? "vi";`) and passes `${ed}`.
+* **F2.** `$NAME` in ConJS code when it is not set: `undefined`, as `process.env.NAME` gives in Node.js, so that `$EDITOR ?? "vi"` works, or a `ReferenceError`, as today? M1 suggests `undefined`, with F1 the `Error` on a command line, where no `??` can be written. And next to an operator, a number as in SJS (`$PORT + 1`), or a string as `process.env` gives? M1 suggests a string, as in Node.js: `+` of ConJS takes numbers only, so `Number($PORT) + 1` says what it does.
+* **F3.** Setting an environment variable for the commands (`$NAME = "v"`, or `NAME=v cmd` as in a shell): leave it for later? M1 suggests later.
+
+### Built (2026-12-01, `m1/shell-vars`)
+
+As planned, with these choices and differences:
+
+* **A variable that is not set on a command line** (F1): the line begins with a check, `if ($NAME === undefined) throw new Error("NAME: environment variable not set");`, one for each name it uses, before any of its commands starts, so that the `Error` is at the line (a `||` of the line does not take it). Bash with `set -u` stops at the word, which is the same for a line of one command.
+* **Names with `$`**: ConJS takes any name with a `$` in it as a shell variable (`Str_has_dollar` of sjs/include/sjs_gen.se), not only one that begins with it. So `${$HOME}` and `${a$b}` are SyntaxErrors (the head of `${...}` cannot have a `$`; members can), and reading `a$b` or `$a$b` in ConJS code is a `ReferenceError` (`undefined variable`), not an environment variable.
+* **The `$` of a redirection**: a word that is `<`, `>`, `>>` or `2>` followed by `$` and its end is `<$`, `>$`, `>>$` or `2>$`, as before. Any other `$` that is not `${` nor a name is a SyntaxError, in `"..."` too.
+* **On Windows** (where the environment variable `OS` is `Windows_NT`) the names are compared without regard to case, as `process.env` of Node.js, cmd and PowerShell do (I7's review of shima3/conma#126): Windows names the path `Path`, and only Git Bash gives it as `PATH`, so a `$PATH` written on Unix would otherwise fail from PowerShell. `Conjs_env_get` looks the name up as it is written first, then compares the upper-case forms (ASCII). Elsewhere the case counts. conjs/test/run_all.sh checks both, setting `OS` and taking it away ("step25 (env names)").
+* **A method in a pipeline** is given to the pipeline as `(a, i, o) => obj.method(a, i, o)`, so that `this` is kept.
+* **The tests**: conjs/test/step25 case19 (the new forms; it reads `CONJS_TEST_SET`, `a b`, set by run_case.sh, not `HOME`, which Git Bash gives to the programs of MSYS as `/c/Users/...` and to Node.js as `C:\Users\...`, I7's review) and case20 (`${$HOME}`); case5 (`${a["b"]}`), case12 (`$fs.readLines` is now an environment variable that is not set) and case13 (`$5`) changed, and case9 uses single quotes for the `$` of `sh -c`. The first words `$f` of conjs/examples and conjs/test became `${f}`.
