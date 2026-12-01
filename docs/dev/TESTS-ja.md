@@ -67,7 +67,7 @@ sjs/test/run_all.sh
 vm/wasm/build.sh                                       # wasm 版の VM（2026-11-23 から）
 CONMA_VM=wasm test/run_all.sh -j 4                     # CI の windows ジョブは流さない
 CONMA_VM=wasm consh/test/run_all.sh -j 4               # CI の windows ジョブは流さない
-conjs/test/run_all.sh                                  # ConJS（wasm 版の VM。段階 P10 から。CI の windows ジョブも流す）
+conjs/test/run_all.sh                                  # ConJS（wasm 版の VM。段階 P10 から。CI の windows ジョブも流す。repl-int は流さず、その旨を 1 行出す：既知の違い）
 CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の道（CI の windows ジョブは流さない）
 ```
 
@@ -87,7 +87,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 | Windows（I7）のネイティブの VM と wasm 版 | test/ の step11、13、14、15、16、23、consh/test の examples と step16 | Unix の絶対パス（`/bin/sh`、`/bin/cat`、`/bin/echo`、`/usr/bin/env`、`/usr/bin/true`、`/usr/bin/grep` など）でプログラムを起動する。Windows にそのパスはない（2026-11-22 から。段階 P6c。wasm 版は 2026-11-23 から） |
 | Windows（I7）のネイティブの VM と wasm 版 | test/step11 の `/etc/hosts`、test/step16 の `realpath /` | `Permission denied` でなく `No such file or directory`（Windows に /etc/hosts はない）。`/` の realpath は `C:/` |
 | Windows（I7） | test/step21 の case5 と case6 | memcheck.py が Python 版の VM を使う（Windows では動かない） |
-| Windows（I7） | test/step31、test/step33 の case4、consh/test/step12 の case7 と case8 | Git Bash の `kill -INT` は Windows のプログラムに届かず、Python に pty がない。流さず、その旨を 1 行出す |
+| Windows（I7） | test/step31、test/step33 の case4、consh/test/step12 の case7 と case8、conjs/test の repl-int | Git Bash の `kill -INT` は Windows のプログラムに届かず、Python に pty がない。流さず、その旨を 1 行出す |
 | Windows（I7）の wasm 版 | test/fast7 の case7 と case14 | Git Bash の `kill -INT` は Windows のプログラムに届かず、wasm 版は終わらない関数を呼び続ける。流さず、その旨を 1 行ずつ出す（ネイティブの VM は WebAssembly がないので、すぐ終わり、ログのとおり） |
 | Windows（I7） | test/step32 | Git Bash の `ps` に `-o` がない。`another group` でなく `same group` |
 | Windows（I7） | consh/test の step2 | `words` はシバンで始まる台本で、Windows はそれを直接起動できない。MSYS の `sh` がシグナルで終わると、終了コードは 143 でなく 3840 |
@@ -152,3 +152,19 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 端末での動きは、テストにない（手で、擬似端末で試した）。テストの repl-stdin（パイプ）は変わらない。
 * 入力を動かしている間の Ctrl-C は、今までどおり REPL ごと終わる（その入力だけを止める方法がない。計画の 2 節の Ctrl-C）。
 
+### m1/repl-ctrlc
+
+* 種類：機能（ConJS の REPL で、入力を動かしている間の Ctrl-C が、その入力だけを止める。docs/dev/CONJS-REPL-PLAN.md の段 R5、プリミティブなしの形。ユーザーの決定、2026-12-01）。VM は変えていない。
+* include/lang/sched.se（言語キットのスケジューラ。ConJS のほか、これを使うものすべて）：
+  * `Kit_sched_post`：ほかの VProc から、スケジューラの VProc に thunk を動かさせる（チャネルに、処理が null の項目を入れる）。
+  * `Kit_sched_cancel`：`Kit_sched_wait`、`Kit_sched_wait_work`、`Kit_sched_join` で待っている処理の待ちをやめさせ、待つ所の代わりに渡した thunk を動かす。待つための VProc は止め、後から届いた結果は、待ちの番号（処理の `"seq"`）が違うので捨てる。
+  * 処理に `"waiter"`、`"joining"`、`"seq"` を足した。待つたびに Dict への書き込みが 2〜4 つ増える。M1（Apple M1）で、sched.se だけを alpha のものと交互に入れ替えて conjs/bench の tasks を 3 回ずつ測った（user + sys、3 回の最良）：ふだんの形（ホストの関数あり、M = 60,000）は 0.385〜0.391 s で同じ、`CONMA_NO_HOSTJS=1`（N = 1,600,000、M = 60,000）は alpha の 33.9〜34.2 s に対して 34.9〜35.3 s で、約 3 % 遅い。
+* sjs/include/sjs_gen.se：`g` の `"check"` があれば、ループの各回の条件の前と、関数の本体の始めに置く。ファイルの変換には `"check"` がなく、変換したコードは変わらない（conjs/test と sjs/test のログはそのまま）。
+* conjs/include/conjs_repl.se：REPL の入力にだけ `"check"`（`Repl_check replInt`）を置き、`main` の始めで R の `"%int"` の Ref を `replInt` に結ぶ。conjs/test/repl/replc.se も、R にその Ref を置く。
+* conjs/repl.se：SIGINT を捕まえ（`__OS_trap_interrupt__`）、見張りの VProc（`Repl_watch`）が、入力を動かしている間なら Ref を真にし、`Kit_sched_post` で REPL の処理の待ちをやめさせる。プロンプトで端末でなければ、REPL を終える（終了ステータス 130）。Ref が真のまま、もう一度 Ctrl-C が来れば、REPL を終える。
+* conjs/test/repl-int（新しい）と conjs/test/run_all.sh の `== repl-int`：名前付きパイプから入力を渡し、`kill -INT` を送る（ループ、関数の呼び出し、sleep、ループする処理の join、sleep する処理の join、プロンプト）。Windows では流さない（test/step31 と同じ。`repl-int: not run on Windows` と出す）。
+* 端末では、擬似端末で手で試した（ループと sleep の間の Ctrl-C、プロンプトでの Ctrl-C、Ctrl-D）。
+* 止まらないもの：ランタイムの中だけで長くかかるもの（大きな配列の sort など）。nextEvent（conjs_term.se）で待つ入力（待つための VProc がないので、`Kit_sched_cancel` が偽を返し、キーが来るまで待つ）。プロンプトの間に、入力の spawn した処理が待たずに回り続けるとき（REPL が次の入力を動かせず、Ctrl-C も Ctrl-D も効かない。alpha でも同じ。I7 のレビュー、#124）。取り消した fetch は、curl のプロセスとパイプを残す。
+* Windows：CI の windows ジョブと I7 の手順では、repl-int は既知の違い（`kill -INT` が届かないので流さず、その旨を 1 行出す。I7 のレビュー、#124）。I7 が winpty で手で試した（ループ、関数、sleep、join、`fs.stdin.readLine()`、プロンプト、2 度目の Ctrl-C）。
+* 見つけたこと（前から。この PR では直していない）：wasm 版の VM で、深い再帰（CONMA_NO_HOSTJS=1 で 100,000 段）から例外が抜けると、深い継続の鎖を捨てるところで Node.js のスタックがあふれて落ちる（`RangeError: Maximum call stack size exceeded`。Ctrl-C なしのファイルでも同じ）。REPL で深い再帰を Ctrl-C で止めたときも、同じく落ちる。
+* 端末でないとき、プロンプトでの Ctrl-C で REPL が終わるのは、パイプの次の読み取りが返った後（Node.js の process.exit は、fs.read が返るのを待つ。vm/wasm/vm-node.js の readTtyAsync の前の説明）。端末から `cat | conjs/conjs` のように動かしたときは、Ctrl-C で cat も終わるので、すぐ終わる。

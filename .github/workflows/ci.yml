@@ -161,7 +161,7 @@ jobs:
 
       - name: conjs/test (wasm VM)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .github/ci-suite.sh "" conjs/test/run_all.sh
+        run: .github/ci-suite.sh "repl-int" conjs/test/run_all.sh
 
       - name: sjs/test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

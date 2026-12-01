@@ -43,6 +43,7 @@
     "  Conjs_argv G args ,()"
     "  Conjs_run G (,()"
     "  __Dict_new__ ,(R)"
+    "  __Ref_new__ __FALSE__ ,(int) __Dict_put__ R \"%int\" int ,()"
     "" ,(mid)
   Kit_code_cat5 head defs mid calls "  __nop__) ,()\n  __nop__)\n" ,(source)
   __OS_print__ source)

@@ -16,6 +16,10 @@ echo "== repl"
 # 出力を repl-stdin/case*.log と比べる（入力を 1 つずつ __Module_load__ で読み込む、本当の REPL）
 echo "== repl-stdin"
 bash repl-stdin/test.sh
+# 入力を動かしている間の Ctrl-C（docs/dev/CONJS-REPL-PLAN.md の段 R5）：repl-int/test.sh が、入力を名前付きパイプから渡し、
+# kill -INT を送って、出力を repl-int/case1.log と比べる（Windows では流さない）
+echo "== repl-int"
+bash repl-int/test.sh
 # 待つ呼び出しのライブラリ（conjs/include/conjs_lib.se。4.4 節、段階 P5）が使うホストの関数と機能の名前が、docs/PRIMITIVES.md に
 # あることを確かめる（知らない名前は黙って onError や偽になり、書き間違いと区別できないため。test/fast16 と同じ）
 for name in $(grep -o '"[a-z]*\.[a-z_]*"' ../include/conjs_lib.se | tr -d '"' | grep -v '^fs\.' | sort -u) $(grep -o '__Feature_available__ "[a-z]*"' ../include/conjs_lib.se | sed 's/.*"\(.*\)"/\1/' | sort -u)
