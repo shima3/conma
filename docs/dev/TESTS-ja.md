@@ -105,6 +105,7 @@ CONMA_LANG_SH=1 conjs/test/run_all.sh                  # bin/lang の bash の�
 * 種類：機能
 * ConJS のコマンド行の `${a.b.c}`、初めの語の `${f}` と `${obj.method}`、環境変数の `$NAME`（コマンド行と ConJS のコード）。docs/dev/CONJS-SHELL-PLAN.md の 22 節。conjs/test の step25（case5、case9、case12、case13 を変え、case19 と case20 を足した）と、conjs/examples の `$f` を `${f}` にした。ConJS のコードの `$NAME` は、どの VM でも `__OS_get_envDict__` で読む（step25 は wasm 版の VM だけなので、ほかの VM では Full Test の conjs/test の VM ごとの流し方で、`$NAME` を読むものがあれば確かめる）
 * sjs/include/sjs_gen.se（`Gen_operand`）を変えた：ConJS では、演算子の隣の `$名前` を数にしない。SJS（ConSh）は変わらないことを consh/js/test で確かめる
+* Windows（環境変数 `OS` が `Windows_NT`）では、`$NAME` の名前の大文字と小文字を区別しない（I7 のレビュー）。conjs/test/run_all.sh の「step25 (env names)」が、`OS` を置いて、また消して確かめる。Windows の Full Test では、PowerShell から始めた conjs で `$PATH` が `Path` を見つけることも確かめるとよい。case19 は、HOME の代わりに run_case.sh が置く `CONJS_TEST_SET` を読む
 
 ### m1/repl-r1（shima3/conma#115）
 

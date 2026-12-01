@@ -60,7 +60,29 @@
   __unless__ ok (,() __String_concat__ "undefined variable: " name ,(msg) Sjs_throw "ReferenceError" msg) ,()
   __String_substring__ __print_exit_error__ name one len ,(bare)
   __OS_get_envDict__ ,(env)
-  __Dict_lookup_or__ env bare (,(k) __NULL__ __NULL__))
+  __Dict_lookup_or__ env bare (,(k) __NULL__ __NULL__) ,(value)
+  __is_null__ value ,(test__) __unless__ test__ (,() return value) ,()
+  ;; Windows（環境変数 OS が Windows_NT）では、Node.js、cmd、PowerShell と同じく、名前の大文字と小文字を区別しない。
+  ;; Windows が付ける名前は Path で、PATH にするのは Git Bash から始めたときだけ（shima3/conma#126 の I7 のレビュー）
+  __Dict_lookup_or__ env "OS" (,(k) __NULL__ "") ,(os)
+  __String_equal__ os "Windows_NT" ,(windows)
+  __unless__ windows (,() return __NULL__) ,()
+  Sjs_map_case bare "97" "122" "-32" ,(upper)
+  __Dict_keys__ env ,(keys)
+  __Ref_new__ __NULL__ ,(acc)
+  Sjs_collect acc ,(sink)
+  keys sink ,(x)
+  __Ref_get__ acc ,(ks)
+  Conjs_env_find_upper env ks upper)
+
+;; 名前を大文字にしたものが upper である環境変数の値（なければ undefined。Windows では、そのような名前は 1 つだけ）
+(define Conjs_env_find_upper ,(env keys upper)
+  __Cont_get__ ,(return)
+  __is_null__ keys ,(test__) __if__ test__ (,() return __NULL__) ,()
+  __LList_uncons__ __print_exit_error__ keys ,(k rest)
+  Sjs_map_case k "97" "122" "-32" ,(ku)
+  __String_equal__ ku upper ,(test__) __if__ test__ (,() __Dict_lookup_or__ env k __print_exit_error__ ,(v) return v) ,()
+  Conjs_env_find_upper env rest upper)
 
 (define Conjs_run ,(G body)
   __Cont_get__ ,(return)

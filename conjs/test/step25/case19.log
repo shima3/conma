@@ -5,9 +5,9 @@ T:HEY
 T:P
 quoted
 TypeError the property tag of an object is not a function
-same
+same a b
 joined
-$HOME $HOME
+$CONJS_TEST_SET $CONJS_TEST_SET
 string true undefined default
 true
 CONJS_TEST_NOT_SET: environment variable not set

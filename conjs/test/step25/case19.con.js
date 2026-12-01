@@ -23,15 +23,16 @@ try {
 } catch (e) {
   console.log(e.name, e.message);
 }
-// 環境変数：引用符の外と "..." の中で読み、'...' の中では読まない。値は 1 つの語
-$ sh -c 'test "$1" = "$2" && echo same' sh $HOME "$HOME"
-$ sh -c 'test "$1" = "$2/x_old" && echo joined' sh "$HOME/x"_old $HOME
-$ echo '$HOME' \$HOME
+// 環境変数：引用符の外と "..." の中で読み、'...' の中では読まない。値は 1 つの語。CONJS_TEST_SET は run_case.sh が置く「a b」
+// （HOME や PATH は、Windows の Git Bash が、MSYS のプログラムとネイティブのプログラムに違う形で渡すので使わない。shima3/conma#126）
+$ sh -c 'test "$1" = "$2" && echo same "$1"' sh $CONJS_TEST_SET "$CONJS_TEST_SET"
+$ sh -c 'test "$1" = "$2/x_old" && echo joined' sh "$CONJS_TEST_SET/x"_old $CONJS_TEST_SET
+$ echo '$CONJS_TEST_SET' \$CONJS_TEST_SET
 // ConJS のコードの $NAME：文字列か undefined（F2）
-console.log(typeof $HOME, $HOME === `${$HOME}`, $CONJS_TEST_NOT_SET, $CONJS_TEST_NOT_SET ?? "default");
-let home;
-$ sh -c 'echo "$HOME"' >$ [home]
-console.log(home === $HOME);
+console.log(typeof $CONJS_TEST_SET, $CONJS_TEST_SET === `${$CONJS_TEST_SET}`, $CONJS_TEST_NOT_SET, $CONJS_TEST_NOT_SET ?? "default");
+let v;
+$ sh -c 'echo "$CONJS_TEST_SET"' >$ [v]
+console.log(v === $CONJS_TEST_SET);
 // ない環境変数は、その行の Error
 try {
   $ echo $CONJS_TEST_NOT_SET
