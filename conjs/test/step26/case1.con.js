@@ -11,9 +11,9 @@ function count(args, input, output) {
   for (const x of input) n = n + 1;
   output.push(`${args[0]}${n}`);
 }
-$ printf "%s\n" x y | $upper | sort -r
+$ printf "%s\n" x y | ${upper} | sort -r
 const words = ["p", "q", "r"];
-$ $upper <$ words | $count "n="
+$ ${upper} <$ words | ${count} "n="
 // 読むのをやめるコマンド：前のコマンドは SIGPIPE で、前の関数は書くのをやめる
 $ yes | head -2
 function* nat() {
@@ -27,11 +27,11 @@ const g = nat();
 function double(args, input, output) {
   for (const x of input) output.push(x * 2);
 }
-$ $double <$ g | head -3
+$ ${double} <$ g | head -3
 console.log("after head");
 // 大きな出力も、上限のあるキューを通る
 let lines;
-$ seq 1 20000 | $upper | wc -l >$ lines
+$ seq 1 20000 | ${upper} | wc -l >$ lines
 console.log([...lines].join("").trim());
 // 結果は、最後のコマンドのもの
 $ false | true

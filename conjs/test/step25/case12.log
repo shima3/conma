@@ -1,2 +1,2 @@
-conjs: SyntaxError: a command line at 2:3: $fs.readLines: a command function is $ and the name of a variable
+case12.con.js:3:50: Error: fs: environment variable not set
 exit: 2

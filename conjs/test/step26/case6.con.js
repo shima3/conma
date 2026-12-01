@@ -4,9 +4,9 @@ function boom(args, input, output) {
   throw new Error("boom");
 }
 console.log("1:");
-$ $boom || echo fallback
+$ ${boom} || echo fallback
 console.log("2:");
-$ $boom | cat || echo fallback
+$ ${boom} | cat || echo fallback
 console.log("3:");
 $ no-such-cmd || echo fallback
 console.log("4:");
@@ -15,13 +15,13 @@ console.log("5:");
 $ false || echo after-false
 console.log("6:");
 try {
-  $ $boom
+  $ ${boom}
 } catch (e) {
   console.log("thrown:", e.message);
 }
 console.log("7:");
 try {
-  $ true | $boom
+  $ true | ${boom}
 } catch (e) {
   console.log("thrown:", e.message);
 }

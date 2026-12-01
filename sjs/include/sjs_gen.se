@@ -1417,6 +1417,8 @@
   Gen_expr g scope e ,(c v)
   Gen_shell_name e ,(name)
   __is_null__ name ,(test__) __if__ test__ (,() return c v) ,()
+  ;; ConJS の $名前 は環境変数の文字列のまま（docs/dev/CONJS-SHELL-PLAN.md の 22 節、F2）
+  Sjs_is_conjs ,(conjs) __if__ conjs (,() return c v) ,()
   Kit_code_temp g "t" ,(n)
   Kit_code_quote name ,(q)
   Kit_code_cat5 c "\tSjs_shell_number " v " " q ,(c)

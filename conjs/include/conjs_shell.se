@@ -7,7 +7,8 @@
 ;;   PDict の "conjs_shell_at" に、初めの位置を置く
 ;; * Conjs_shell_code（sjs_gen.se の Gen_conjs_program）：その位置があれば、プログラムの始めに Conjs_shell_check
 ;;   （conjs/include/conjs_host.se）を呼ぶ手順（ホストの JavaScript がなければ、始めで止める。D15）
-;; 外部コマンドは、host.wait("conma.sh.run", ...)（vm/wasm/vm-node.js）がホストで動かす。コマンド型関数（$ $name）は、その行で呼ぶ
+;; 外部コマンドは、host.wait("conma.sh.run", ...)（vm/wasm/host/shell.js）がホストで動かす。コマンド型関数（$ ${name} と $ ${obj.method}。
+;; 2026-12-01 までは $ $name）は、その行で呼ぶ
 
 (define Conjs_shell_zero ,() __Number_fromString__ __print_exit_error__ "0")
 (define Conjs_shell_one ,() __Number_fromString__ __print_exit_error__ "1")
@@ -277,9 +278,9 @@
   Conjs_shell_skip_string line j2 q)
 
 ;; ── コマンド行を読む（3 節、4 節）──
-;; 語は空白で分ける。'...' はそのまま、"..." の中では \" \\ \$ が 1 文字、${名前} が変数の値、引用符の外では \ の次の 1 文字が
+;; 語は空白で分ける。'...' はそのまま、"..." の中では \" \\ \$ が 1 文字、${名前} と ${名前.名前} が変数の値、$NAME が環境変数の値、引用符の外では \ の次の 1 文字が
 ;; そのまま。語の始めの # から後は注釈。引用符の外の | ; & < > は誤り（<$ >$ >>$ の語のほかは）。
-;; 語は、部分の LList（逆順）：("s" 文字) か ("v" 名前)。words は (部分の LList 引用符を使ったか) の LList（逆順）
+;; 語は、部分の LList（逆順）：("s" 文字)、("v" 名前か名前.名前) か ("e" 環境変数の名前)。words は (部分の LList 引用符を使ったか) の LList（逆順）
 
 ;; 1 つの行の ConJS のコード。n は行、col は "$ " の後の桁（1 から）
 (define Conjs_shell_line ,(cmd n col)
@@ -335,15 +336,9 @@
   __String_equal__ c "$" ,(dollar)
   __if__ dollar
     (,()
-      __Number_add__ j one ,(j1)
-      __Number_if_greater_then_else__ j1 len (,() __NULL__ "") (,() __String_substring__ __print_exit_error__ cmd j j1) ,(next)
-      __String_equal__ next "{" ,(test__) __if__ test__
-        (,()
-          Conjs_shell_var cmd j1 n at ,(name k)
-          __LList_cons__ name __NULL__ ,(p) __LList_cons__ "v" p ,(p)
-          __LList_cons__ p parts ,(parts)
-          Conjs_shell_words cmd k n col words parts __TRUE__ quoted ,(w)
-          return w) ,()) ,()
+      Conjs_shell_dollar cmd j n at parts __TRUE__ ,(k parts)
+      Conjs_shell_words cmd k n col words parts __TRUE__ quoted ,(w)
+      return w) ,()
   ;; |、||、&&（段階 S3）：語を終え、記号の語（部分が ("o" 記号) の 1 つ）を置く。; と 1 つの & は、まだ誤り
   __String_equal__ c "|" ,(bar) __String_equal__ c "&" ,(amp)
   __Number_add__ j one ,(j1)
@@ -368,18 +363,92 @@
   Conjs_shell_add_text parts c ,(parts)
   Conjs_shell_words cmd j n col words parts __TRUE__ quoted)
 
-;; ${ の後（i は名前の始め）：名前と、} の次の位置。名前は、文字、数字、_、$ で、数字で始まらない（D12）
+;; $ の後（i は $ の次。docs/dev/CONJS-SHELL-PLAN.md の 22 節）：${名前} と ${名前.名前...} はプログラムの値（部分 ("v" 名前)）、
+;; $名前（文字、数字、_ で、数字で始まらない、いちばん長いもの）は環境変数（部分 ("e" 名前)）。redir が真で、語がそこまで
+;; < > >> 2> だけで、$ で語が終わるなら、リダイレクトの <$ >$ >>$ 2>$ の $。ほかの $ は SyntaxError。返すのは次の位置と部分
+(define Conjs_shell_dollar ,(cmd i n at parts redir)
+  __Cont_get__ ,(return)
+  Conjs_shell_one ,(one)
+  __String_length__ cmd ,(len)
+  __Number_add__ i one ,(i1)
+  __Number_if_greater_then_else__ i1 len (,() __NULL__ "") (,() __String_substring__ __print_exit_error__ cmd i i1) ,(next)
+  __String_equal__ next "{" ,(test__) __if__ test__
+    (,()
+      Conjs_shell_var cmd i1 n at ,(name k)
+      __LList_cons__ name __NULL__ ,(p) __LList_cons__ "v" p ,(p)
+      __LList_cons__ p parts ,(parts)
+      return k parts) ,()
+  Conjs_shell_zero ,(zero)
+  __String_find_any__ __print_exit_error__ "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_" next zero ,(startAt)
+  __String_equal__ next "" ,(atEnd)
+  __is_null__ startAt ,(test__) __unless__ test__
+    (,()
+      __unless__ atEnd
+        (,()
+          Conjs_shell_env_end cmd i len ,(k)
+          __String_substring__ __print_exit_error__ cmd i k ,(name)
+          __LList_cons__ name __NULL__ ,(p) __LList_cons__ "e" p ,(p)
+          __LList_cons__ p parts ,(parts)
+          return k parts) ,()) ,()
+  __String_equal__ next " " ,(sp) __String_equal__ next "\t" ,(tab)
+  __or__ sp tab ,(ws) __or__ ws atEnd ,(wordEnd)
+  __and__ redir wordEnd ,(test__) __if__ test__
+    (,()
+      Conjs_shell_plain parts ,(plain)
+      __is_null__ plain ,(test__) __unless__ test__
+        (,()
+          Kit_lex_in_words plain "< > >> 2>" ,(isRedir)
+          __if__ isRedir (,() Conjs_shell_add_text parts "$" ,(parts) return i parts) ,()) ,()) ,()
+  Conjs_shell_error n at "a $ is ${name}, ${name.member} or $NAME of the environment (write \\$ for the character)")
+
+;; 環境変数の名前の終わり：i から、文字、数字、_ の続く所の次
+(define Conjs_shell_env_end ,(cmd i len)
+  __Cont_get__ ,(return)
+  __Number_if_greater_then_else__ len i (,() __NULL__ __FALSE__) (,() __NULL__ __TRUE__) ,(end)
+  __if__ end (,() return i) ,()
+  Conjs_shell_one ,(one)
+  __Number_add__ i one ,(j)
+  __String_substring__ __print_exit_error__ cmd i j ,(c)
+  Conjs_shell_zero ,(zero)
+  __String_find_any__ __print_exit_error__ "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_" c zero ,(x)
+  __is_null__ x ,(test__) __if__ test__ (,() return i) ,()
+  Conjs_shell_env_end cmd j len)
+
+;; ${ の後（i は名前の始め）：名前と、} の次の位置。名前は、文字、数字、_、$ で、数字で始まらない（D12）。. で区切って、
+;; メンバーの名前を続けられる（${a.b.c}。22 節）
 (define Conjs_shell_var ,(cmd i n at)
   __Cont_get__ ,(return)
   __String_find__ __print_exit_error__ cmd "}" i ,(close)
   __is_null__ close ,(test__) __if__ test__ (,() Conjs_shell_error n at "a ${ that is not closed") ,()
   __String_substring__ __print_exit_error__ cmd i close ,(name)
-  Conjs_shell_is_name name ,(ok)
+  Conjs_shell_is_path name ,(ok)
   __unless__ ok
-    (,() __String_concat__ "${...} holds the name of a variable, not " name ,(m) Conjs_shell_error n at m) ,()
+    (,() __String_concat__ "${...} holds a variable and its members (a.b), not " name ,(m) Conjs_shell_error n at m) ,()
+  ;; ${$X}：ConJS で $ のある名前は、変数ではなく環境変数（$X と書く。22 節）。メンバーの名前には $ があってよい
+  Conjs_shell_zero ,(zero)
+  __String_find__ __print_exit_error__ name "." zero ,(dot)
+  __is_null__ dot ,(test__) __if_then_else__ test__ (,() __NULL__ name) (,() __String_substring__ __print_exit_error__ name zero dot) ,(head)
+  __String_find__ __print_exit_error__ head "$" zero ,(d)
+  __is_null__ d ,(test__) __unless__ test__
+    (,() __String_concat__ "a name with $ is not a variable (write $NAME for an environment variable): " name ,(m) Conjs_shell_error n at m) ,()
   Conjs_shell_one ,(one)
   __Number_add__ close one ,(k)
   return name k)
+
+;; 名前を . でつないだものか（${a.b.c}）
+(define Conjs_shell_is_path ,(s)
+  __Cont_get__ ,(return)
+  Conjs_shell_zero ,(zero)
+  __String_find__ __print_exit_error__ s "." zero ,(dot)
+  __is_null__ dot ,(test__) __if__ test__ (,() Conjs_shell_is_name s ,(ok) return ok) ,()
+  __String_substring__ __print_exit_error__ s zero dot ,(head)
+  Conjs_shell_is_name head ,(ok)
+  __unless__ ok (,() return __FALSE__) ,()
+  Conjs_shell_one ,(one)
+  __Number_add__ dot one ,(k)
+  __String_length__ s ,(len)
+  __String_substring__ __print_exit_error__ s k len ,(rest)
+  Conjs_shell_is_path rest)
 
 (define Conjs_shell_is_name ,(s)
   __Cont_get__ ,(return)
@@ -430,16 +499,10 @@
       Conjs_shell_add_text parts s ,(parts)
       Conjs_shell_dquote cmd j1 n col parts ,(k p)
       return k p) ,()
-  ;; $
-  __String_equal__ next "{" ,(test__) __if__ test__
-    (,()
-      Conjs_shell_var cmd j1 n pos ,(name k)
-      __LList_cons__ name __NULL__ ,(p) __LList_cons__ "v" p ,(p)
-      __LList_cons__ p parts ,(parts)
-      Conjs_shell_dquote cmd k n col parts ,(k2 p2)
-      return k2 p2) ,()
-  Conjs_shell_add_text parts c ,(parts)
-  Conjs_shell_dquote cmd j n col parts)
+  ;; $（${名前}、${名前.名前}、$名前。22 節）
+  __Number_add__ col at ,(dpos)
+  Conjs_shell_dollar cmd j n dpos parts __FALSE__ ,(k parts)
+  Conjs_shell_dquote cmd k n col parts)
 
 ;; 部分の LList（逆順）に文字 s を足す（前も文字なら、つなぐ）
 (define Conjs_shell_add_text ,(parts s)
@@ -495,8 +558,37 @@
   __Cont_get__ ,(return)
   Kit_code_quote shown ,(q)
   Conjs_shell_split words "&& ||" __NULL__ "" __NULL__ ,(items)
-  Conjs_shell_gen_list items q n col "{ let conjs_command_line; " ,(code)
+  ;; 行の $名前 の環境変数が、どれもあるか、コマンドを始める前に確かめる（22 節、F1。投げるのは、この行の位置）
+  Conjs_shell_env_checks words "" "" ,(checks)
+  __String_concat__ "{ let conjs_command_line; " checks ,(code)
+  Conjs_shell_gen_list items q n col code ,(code)
   __String_concat__ code "if (conjs_command_line !== undefined) throw conjs_command_line; }")
+
+;; 語の $名前（部分 ("e" 名前)）ごとに、1 度だけ：if ($名前 === undefined) throw new Error("名前: environment variable not set");
+(define Conjs_shell_env_checks ,(words seen code)
+  __Cont_get__ ,(return)
+  __is_null__ words ,(test__) __if__ test__ (,() return code) ,()
+  __LList_uncons__ __print_exit_error__ words ,(w rest)
+  __LList_uncons__ __print_exit_error__ w ,(parts x)
+  Conjs_shell_env_parts parts seen code ,(seen code)
+  Conjs_shell_env_checks rest seen code)
+
+(define Conjs_shell_env_parts ,(parts seen code)
+  __Cont_get__ ,(return)
+  __is_null__ parts ,(test__) __if__ test__ (,() return seen code) ,()
+  __LList_uncons__ __print_exit_error__ parts ,(p rest)
+  __LList_uncons__ __print_exit_error__ p ,(kind pr)
+  __String_equal__ kind "e" ,(isEnv)
+  __unless__ isEnv (,() Conjs_shell_env_parts rest seen code ,(s c) return s c) ,()
+  __LList_uncons__ __print_exit_error__ pr ,(name y)
+  Kit_lex_in_words name seen ,(done)
+  __if__ done (,() Conjs_shell_env_parts rest seen code ,(s c) return s c) ,()
+  Kit_code_cat3 seen " " name ,(seen)
+  __String_concat__ name ": environment variable not set" ,(m)
+  Kit_code_quote m ,(qm)
+  Kit_code_cat5 code "if ($" name " === undefined) throw new Error(" qm ,(code)
+  __String_concat__ code "); " ,(code)
+  Conjs_shell_env_parts rest seen code)
 
 (define Conjs_shell_gen_list ,(items q n col code)
   __Cont_get__ ,(return)
@@ -572,7 +664,6 @@
   __LList_uncons__ __print_exit_error__ more ,(words x)
   __is_null__ words ,(test__) __if__ test__ (,() Conjs_shell_error n col "no command") ,()
   __LList_uncons__ __print_exit_error__ words ,(firstWord others)
-  Conjs_shell_check_dollar firstWord n col ,()
   Conjs_shell_fn_name firstWord ,(fname)
   __is_null__ fname ,(external)
   __if_then_else__ external (,() __NULL__ words) (,() __NULL__ others) ,(args)
@@ -594,7 +685,7 @@
   __String_concat__ "[" list ,(arr) __String_concat__ arr "]" ,(arr)
   __if_then_else__ external
     (,() Kit_code_cat4 "{ args: " arr ", err: " err ,(s) __String_concat__ s " }")
-    (,() Kit_code_cat4 "{ f: " fname ", args: " arr ,(s) __String_concat__ s " }") ,(stageCode)
+    (,() Conjs_shell_fn_value fname ,(fv) Kit_code_cat4 "{ f: " fv ", args: " arr ,(s) __String_concat__ s " }") ,(stageCode)
   __String_equal__ scode "" ,(none)
   __if_then_else__ none (,() __NULL__ stageCode) (,() Kit_code_cat3 scode ", " stageCode) ,(scode)
   __if_then_else__ isFirst (,() __NULL__ in) (,() __NULL__ input) ,(input)
@@ -629,49 +720,29 @@
   __LList_cons__ w seg ,(seg)
   Conjs_shell_split rest ops seg op acc)
 
-;; 引用符なしの初めの語が $ で始まるのに、$ の後が変数の名前でなければ（$fs.readLines、$ だけ）、その行の SyntaxError
-;; （黙って外部コマンドにしない。ユーザーの決めたこと、2026-11-27）
-(define Conjs_shell_check_dollar ,(w n col)
-  __Cont_get__ ,(return)
-  __LList_uncons__ __print_exit_error__ w ,(parts more)
-  __LList_uncons__ __print_exit_error__ more ,(quoted x)
-  __if__ quoted return ,()
-  ;; 初めの部分が、$ で始まる文字か（$fn${s} のように、後に ${...} が続く語も。M1 のレビュー、shima3/conma#98）
-  __is_null__ parts ,(test__) __if__ test__ return ,()
-  __LList_uncons__ __print_exit_error__ parts ,(p rest)
-  __LList_uncons__ __print_exit_error__ p ,(kind pr)
-  __String_equal__ kind "s" ,(test__) __unless__ test__ return ,()
-  __LList_uncons__ __print_exit_error__ pr ,(s y)
-  Conjs_shell_zero ,(zero) Conjs_shell_one ,(one)
-  __String_length__ s ,(len)
-  __Number_is_zero__ len ,(test__) __if__ test__ return ,()
-  __String_substring__ __print_exit_error__ s zero one ,(c)
-  __String_equal__ c "$" ,(test__) __unless__ test__ return ,()
-  __String_substring__ __print_exit_error__ s one len ,(name)
-  Conjs_shell_is_name name ,(ok)
-  __is_null__ rest ,(single)
-  __and__ ok single ,(test__) __if__ test__ return ,()
-  __if_then_else__ single (,() __NULL__ s) (,() __String_concat__ s "${...}") ,(shown)
-  __String_concat__ shown ": a command function is $ and the name of a variable" ,(m)
-  Conjs_shell_error n col m)
-
-;; 初めの語が $名前（引用符なし）なら、その名前（コマンド型関数。D3）。そうでなければ null
+;; 初めの語が、引用符なしの ${名前} か ${名前.名前...} だけなら、その名前（コマンド型関数とメソッド。docs/dev/CONJS-SHELL-PLAN.md の
+;; 22 節。2026-12-01 までは $名前）。そうでなければ null（外部コマンド）
 (define Conjs_shell_fn_name ,(w)
   __Cont_get__ ,(return)
   __LList_uncons__ __print_exit_error__ w ,(parts more)
   __LList_uncons__ __print_exit_error__ more ,(quoted x)
   __if__ quoted (,() return __NULL__) ,()
-  Conjs_shell_plain parts ,(s)
-  __is_null__ s ,(test__) __if__ test__ (,() return __NULL__) ,()
-  Conjs_shell_zero ,(zero) Conjs_shell_one ,(one)
-  __String_length__ s ,(len)
-  __Number_if_greater__ one len (,() return __NULL__) ,()
-  __String_substring__ __print_exit_error__ s zero one ,(c)
-  __String_equal__ c "$" ,(test__) __unless__ test__ (,() return __NULL__) ,()
-  __String_substring__ __print_exit_error__ s one len ,(name)
-  Conjs_shell_is_name name ,(ok)
-  __unless__ ok (,() return __NULL__) ,()
+  __is_null__ parts ,(test__) __if__ test__ (,() return __NULL__) ,()
+  __LList_uncons__ __print_exit_error__ parts ,(p rest)
+  __is_null__ rest ,(single)
+  __unless__ single (,() return __NULL__) ,()
+  __LList_uncons__ __print_exit_error__ p ,(kind pr)
+  __String_equal__ kind "v" ,(test__) __unless__ test__ (,() return __NULL__) ,()
+  __LList_uncons__ __print_exit_error__ pr ,(name y)
   __NULL__ name)
+
+;; パイプの段の関数のコード：メソッド（a.b）は、this を保つように、呼び出しを包むアロー関数
+(define Conjs_shell_fn_value ,(fname)
+  __Cont_get__ ,(return)
+  Conjs_shell_zero ,(zero)
+  __String_find__ __print_exit_error__ fname "." zero ,(dot)
+  __is_null__ dot ,(test__) __if__ test__ (,() return fname) ,()
+  Kit_code_cat3 "((conjs_sh_a, conjs_sh_i, conjs_sh_o) => " fname "(conjs_sh_a, conjs_sh_i, conjs_sh_o))")
 
 ;; 文字だけの語（部分が "s" の 1 つ）の文字。そうでなければ null
 (define Conjs_shell_plain ,(parts)
@@ -897,6 +968,9 @@
   __LList_uncons__ __print_exit_error__ p ,(kind rest)
   __LList_uncons__ __print_exit_error__ rest ,(s x)
   __String_equal__ kind "s" ,(test__) __if__ test__ (,() Kit_code_quote s ,(q) return q) ,()
+  ;; $名前：環境変数（22 節）。ない変数は、行の始めで確かめる（Conjs_shell_env_checks）
+  __String_equal__ kind "e" ,(test__) __if__ test__
+    (,() __String_concat__ "$" s ,(c) return c) ,()
   Kit_code_cat3 "String(" s ")")
 
 ;; ── ファイルの終わりに足す関数（ConJS）──

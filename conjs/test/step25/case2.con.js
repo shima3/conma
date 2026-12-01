@@ -4,13 +4,13 @@ function upper(args, input, output) {
 }
 const words = ["a", "b"];
 let res;
-$ $upper "> " <$ words >$ res
+$ ${upper} "> " <$ words >$ res
 console.log([...res].join("|"));
 // 出力のリダイレクトがなければ、標準出力に 1 行ずつ
-$ $upper "* " <$ words
+$ ${upper} "* " <$ words
 // コマンド型関数の出力を、外部コマンドの入力に
 let up;
-$ $upper "" <$ words >$ up
+$ ${upper} "" <$ words >$ up
 $ sort -r <$ up
 // 要素は、そのまま渡る
 function same(args, input, output) {
@@ -19,7 +19,7 @@ function same(args, input, output) {
 const o = { k: 1 };
 const objs = [o, 2];
 let back;
-$ $same <$ objs >$ back
+$ ${same} <$ objs >$ back
 const got = [...back];
 console.log(got[0] === o, got[1]);
 // 関数が投げても、出力は閉じる
@@ -29,7 +29,7 @@ function fail(args, input, output) {
 }
 let part;
 try {
-  $ $fail >$ part
+  $ ${fail} >$ part
 } catch (e) {
   console.log(e.message, part.closed, [...part].join(","));
 }
