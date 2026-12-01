@@ -30,6 +30,25 @@ conjs/bench/run.sh 名前 [N [M]]
 
 ## 結果
 
+2026-12-01、d64ac06（alpha。ConJS の対話モード（docs/dev/CONJS-REPL-PLAN.md の段 R1〜R5。`__Module_load__`（shima3/conma#115）、入力の変換（#116、#119）、REPL（#118）、readline（#120）、入力を動かしている間の Ctrl-C（#124））の後）、Apple M1（M1）。Full ConJS Bench（ユーザーの指示）。Node.js v26.13.1、rustc 1.100.0。user + sys、3 回の最良（起動を含む）。測っている間の load average は約 1.7〜1.9。wasm 版の VM だけ（d64ac06 で作ったもの。vm/src は R1 で変わった）。大きさは、下の 0c1d360 の表と同じ。出力は、M（と、wasm 版（N）では N）で、どれも Node.js と同じ。
+
+| 名前 | N | Node.js | M | wasm 版 * | wasm 版（N） | Node.js の何倍（wasm 版） | 01b56ed の wasm 版との比 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| startup | — | 0.059 s | — | 0.171 s | — | 2.9 | 0.97 |
+| strings | 3,000,000 | 1.445 s | 180,000 | 0.486 s | 3.857 s | 2.7 | 1.00 |
+| dict | 15,000,000 | 1.317 s | 600,000 | 0.594 s | 2.542 s | 1.9 | 0.99 |
+| hof | 350,000 | 1.611 s | 6,000 | 0.354 s | 4.346 s | 2.7 | 1.00 |
+| json | 200,000 | 1.521 s | 4,500 | 0.442 s | 6.371 s | 4.2 | 1.01 |
+| exceptions | 2,000,000 | 1.298 s | 1,200,000 | 0.505 s | — | 0.65 | 0.91 |
+| tasks | 1,600,000 | 1.314 s | 60,000 | 0.388 s | — | 7.9 | 1.00 |
+| nbody_class | 20,000,000 | 1.764 s | 27,000 | 0.615 s | 6.642 s | 3.8 | 1.00 |
+
+* 「Node.js の何倍」と「01b56ed の wasm 版との比」は、下の表と同じ求め方。exceptions は 0.65 µs と 0.42 µs、tasks は 0.82 µs と 6.5 µs。
+* exceptions の wasm 版の 0.505 s（01b56ed の 0.552 s の 0.91 倍）は外れ値と見る。続けて run.sh exceptions を 3 回流すと 0.547 s、0.551 s、0.554 s で、01b56ed と同じだった。ほかのプログラムは、01b56ed から 3% の中で同じ。
+* 対話モードの変更は、ファイルのプログラムをほとんど変えない。R1 は、プログラムを読み込むときに名前から GID への表を 1 度作る（Full ConMa Bench で確かめるよう、計画の 4 節が求めている）。R5 の確かめる所は REPL の入力にだけ入り、ファイルの変換は変わらない。R5 で言語キットのスケジューラ（include/lang/sched.se）が待つたびに Dict に 2〜4 つ多く書くようになったが、tasks（ホストで動く）は変わらない（ホストの関数なしでは約 3% 遅い。docs/dev/TESTS-ja.md の m1/repl-ctrlc の申し送り）。
+
+### 2026-11-30、01b56ed（alpha）
+
 2026-11-30、01b56ed（alpha。`new Error` をホストで作ること（段階 H10b、shima3/conma#108）と、ホストの関数と VM の行き来で、変わったものだけを見ること（docs/dev/CONJS-SESSION-PLAN.md の段 A〜C、#110、#112、#113）の後）、Apple M1（M1）。Full ConJS Bench（ユーザーの指示）。Node.js v26.13.1、rustc 1.100.0。user + sys、3 回の最良（起動を含む）。測っている間の load average は約 1.8〜3.4。wasm 版の VM だけ（vm/src と vm/wasm/src は 0c1d360 から変わっていない。vm/wasm/conma.js は変わった）。大きさは、下の 0c1d360 の表と同じ。出力は、M（と、wasm 版（N）では N）で、どれも Node.js と同じ。
 
 | 名前 | N | Node.js | M | wasm 版 * | wasm 版（N） | Node.js の何倍（wasm 版） | a40c2eb の wasm 版との比 |
