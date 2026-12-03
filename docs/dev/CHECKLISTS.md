@@ -32,7 +32,7 @@ The steps of each task of a developer, in the order they are done (2026-11-22). 
 
 ## "Check your PRs"
 
-When the whole message of the user is "pr": list the open pull requests, in shima3/conma and in shima3/shljs, with your label and the merged ones that still have it, do what the last comment of each asks, and say which open ones have no `wait-` label. Post the comments without showing them first, changing the label in the same step, and report afterwards what you posted. Never merge on it (6, "Check your PRs").
+When the whole message of the user is "pr" (in either case): list the open pull requests, in shima3/conma and in shima3/shljs, with your label and the merged ones that still have it, do what the last comment of each asks, and say which open ones have no `wait-` label. Post the comments without showing them first, changing the label in the same step, and report afterwards what you posted. Never merge on it (6, "Check your PRs").
 
 ## Merging
 
