@@ -12,7 +12,7 @@ Notes for AI agents (Claude Code) working in this repository, in every clone (M1
 ## Before you act
 
 - The steps of the task at hand (a piece of work, a pull request, a review, an answer, a merge, documents only, a Full Test): docs/dev/CHECKLISTS.md, each step with the part of CONTRIBUTING that has its rule.
-- Branches, merging, pull requests, the `wait-` labels and the signal 「PR確認」/「cPR」/"check your PRs"/"PRs": docs/dev/CONTRIBUTING.md, Branches 1–6.
+- Branches, merging, pull requests, the `wait-` labels and the signal "pr" (in either case): docs/dev/CONTRIBUTING.md, Branches 1–6.
 - Push a branch of work when you open its pull request or answer a review (Branches 6). Push `alpha` and `main` only when the user says so (Merging, Branches 5). Merge only on the user's words. Never rebase a pushed commit.
 - A change of documents only (`docs/`, `.github/`, `*.md`) goes to `main` by Branches 5. A comment in a `.se`, `.rs`, `.py` or script file is not a document: it moves positions in logs and transpiled code.
 - Write documents for developers in English. A document for users in two languages (`NAME.md`, `NAME-ja.md`) is changed in both in the same commit; `python3 .github/doc-pairs.py` checks the pair (CONTRIBUTING, Languages of the documents).
