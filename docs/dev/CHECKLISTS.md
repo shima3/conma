@@ -54,9 +54,9 @@ When the whole message of the user is 「PR確認」, 「cPR」, "check your PRs
 3. When the user says so, merge `m2/test` into `main`, then into `alpha`, and push them, so that the record and the removed notes reach everybody; with a new version, tag the merge into `main` (`git tag -a v0.2.0 -m "ConMa 0.2.0"`) and push the tag (3; Versions).
 4. If something fails, tell the author, who fixes it on a new branch (3).
 
-## A Windows Test (I7)
+## A Windows Test (S9)
 
-1. Merge `alpha` into `i7/test` and run every suite of TESTS-ja.md, Windows（I7）で流す, with each VM it lists (Tests).
-2. Add the line of the record (docs/dev/TESTS-RECORD-ja.md): 「Windows Test」, the commit of `alpha` you ran, and any difference besides the known ones of I7 and of the VM that ran (the rows 「Windows（I7）」 of 既知の違い, and 「wasm 版」 for the wasm VM); remove no notes, and commit (Tests).
-3. When the user says so, merge `i7/test` into `alpha` only, never into `main`, and push it (Tests).
+1. Merge `alpha` into `s9/test` and run every suite of TESTS-ja.md, Windows（S9）で流す, with each VM it lists (Tests).
+2. Add the line of the record (docs/dev/TESTS-RECORD-ja.md): 「Windows Test」, the commit of `alpha` you ran, and any difference besides the known ones of S9 and of the VM that ran (the rows 「Windows（S9）」 of 既知の違い, and 「wasm 版」 for the wasm VM); remove no notes, and commit (Tests).
+3. When the user says so, merge `s9/test` into `alpha` only, never into `main`, and push it (Tests).
 4. If something fails that is not a known difference, tell the author of the change, or the user when it is not clear whose it is (Tests; 3).
