@@ -1,4 +1,4 @@
-# CI: the fast suites of docs/dev/TESTS-ja.md on Linux and macOS, the suites of Windows (I7), and the check of the
+# CI: the fast suites of docs/dev/TESTS-ja.md on Linux and macOS, the suites of Windows (S9), and the check of the
 # documents in two languages (.github/doc-pairs.py),
 # for every pull request and every push of alpha (docs/dev/CONTRIBUTING.md, Tests, 2026-11-22).
 # It does not replace the Full Test: a commit is tested only by a Full Test, which also runs the Python VM,
@@ -96,8 +96,8 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .github/ci-suite.sh "" bash test/host-api.sh
 
-  # Windows (Git Bash): the Rust VM, with the suites that I7 runs (docs/dev/TESTS-ja.md, Windows（I7）で流す; stage P6c,
-  # docs/dev/PLATFORM-PLAN-ja.md, sections 4.11 and 8.13). The known differences are the rows "Windows（I7）" of
+  # Windows (Git Bash): the Rust VM, with the suites that S9 runs (docs/dev/TESTS-ja.md, Windows（S9）で流す; stage P6c,
+  # docs/dev/PLATFORM-PLAN-ja.md, sections 4.11 and 8.13). The known differences are the rows "Windows（S9）" of
   # docs/dev/TESTS-ja.md, 既知の違い.
   windows:
     runs-on: windows-latest
