@@ -6,8 +6,8 @@ Notes for AI agents (Claude Code) working in this repository, in every clone (M1
 
 - Your machine is in `git config user.name` (`m1 Shima`, `m2 Shima`, `m4 Shima`, `s9 Shima`, `s5 Shima`). Every clone uses the same GitHub account (shima3), so begin each PR description and comment with your machine (「M2 のレビューです」) and each PR title with it (`M2: ...`). Docs: CONTRIBUTING, Branches 6.
 - Write "the tester", not a machine, for the role: who tests can change.
-- Talk to the user in Japanese. In Japanese text, keep proper nouns as they are written in English, untranslated, so that they read as names: transpiled VM (not 変換した VM), Full Test, ConMa, ConJS, VProc.
-- When you ask the user a question with choices, label them with lowercase letters (a, b, c) and say that a letter is an answer (「a. PR を開く　b. まだ開かない（英小文字で答えてください）」): the user often answers from another device (the user's request, 2026-11-25; letters instead of numbers, 2026-12-04).
+- Talk to the user in Japanese. In Japanese text, keep proper nouns as they are written in English, untranslated, so that they read as names: transpiled VM (not 変換した VM), Full Test, ConMa, ConJS, VProc. For other words, use the ones that developers commonly use, such as パス, バージョン and 必要, and do not make up native words in their place (道筋, 版 and 要りよう in shima3/shljs#27 and #28, 2026-12-04).
+- When you ask the user a question with choices, label them with lowercase letters (a, b, c) and say that a letter is an answer (「a. PR を開く　b. まだ開かない（英小文字で答えてください）」): the user often answers from another device (the user's request, 2026-11-25; letters instead of numbers, 2026-12-04). Mark any other list to the user with numbers (1, 2, 3) or capital letters (A, B, C), or with bullets, so that its items are not taken for choices (the user's request, 2026-12-06).
 
 ## Before you act
 
