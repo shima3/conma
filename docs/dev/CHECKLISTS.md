@@ -20,7 +20,7 @@ The steps of each task of a developer, in the order they are done (2026-11-22). 
 ## Reviewing a pull request
 
 1. Read it (`gh pr view N --comments`, `gh pr diff N`), fetch the branch, and run the tests the change touches on its head; if it does not merge cleanly into the latest `alpha`, ask the author to take in `alpha` first (6, Review and tests).
-2. Answer in one comment that begins 「M2 のレビューです（commit）」: what you ran and its results, then what you found, most important first, with a concrete case; name any check that failed (6, Review and tests; Tests).
+2. Answer in one comment that begins 「M2 のレビューです（commit）」: what you ran and its results, then what you found, most important first, with a concrete case; name a check that has already failed, without waiting for those still running (6, Review and tests; Tests).
 3. Change the label to the author's in the same step (6, Whose turn).
 4. When nothing is left: 「M2 の確認です（commit）。指摘なし。」, and the label goes back to the author (6, Answers).
 
@@ -37,8 +37,9 @@ When the whole message of the user is "pr" (in either case): list the open pull 
 ## Merging
 
 1. Only on the words of the user (6, Merging).
-2. Merge into `alpha` (`main`, then `alpha`, for documents only) and push; delete the branch on GitHub and in your clone (2, 5, 6 Merging).
-3. When you merged your own pull request, remove its label once it shows as merged (6, Whose turn, Merging). When you merged the pull request of another author, say so in a comment and leave their label; when another machine merged yours, check it, delete your branch and remove the label (6, Merging).
+2. Look at its checks (`gh pr checks N`), and merge only when they pass (6, Merging; Tests).
+3. Merge into `alpha` (`main`, then `alpha`, for documents only) and push; delete the branch on GitHub and in your clone (2, 5, 6 Merging).
+4. When you merged your own pull request, remove its label once it shows as merged (6, Whose turn, Merging). When you merged the pull request of another author, say so in a comment and leave their label; when another machine merged yours, check it, delete your branch and remove the label (6, Merging).
 
 ## A change of documents only
 

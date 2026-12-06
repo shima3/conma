@@ -6,6 +6,7 @@ Full Test と、Windows Test（2026-11-23 から。S9（2026-12-03 までの名�
 
 | 日付 | コミット | 流した人 | 流したもの | 結果 |
 |---|---|---|---|---|
+| 2026-12-06 | m1/ci-author（文書だけ） | Claude（M1） | 流していない（文書だけ。docs/dev/CONTRIBUTING.md の Branches の 5） | ユーザーの指示で、PR の CI（checks）を見るのを作者の仕事にした。作者はレビューを頼む前と、マージする人はマージの前に `gh pr checks N` を見る。レビューする人は CI を待たず、書くときにもう落ちている check だけを挙げる（CI は 10 分を超えるため）。docs/dev/CONTRIBUTING.md の Tests の CI の段落と Branches の 6 の Merging、docs/dev/CHECKLISTS.md の Reviewing と Merging。shima3/shljs の CLAUDE.md も同じにした。確かめたこと：リンクは変えていない |
 | 2026-12-06 | s9/list-marks（文書だけ） | Claude（S9） | 流していない（文書だけ。docs/dev/CONTRIBUTING.md の Branches の 5） | ユーザーの指示で、shima3/shljs#56 で ShlJS の CLAUDE.md に入れた二つの決まりを、CLAUDE.md の「Who you are」に入れた。選択肢でない並びには、数字、英大文字、または点を使い、英小文字の選択肢と取り違えないようにすること。日本語では、開発者がふつう使う言葉（パス、バージョン、必要）を使い、言い換えた和語（道筋、版、要りよう）を作らないこと。確かめたこと：差分は CLAUDE.md とこの行だけ。リンクは変えていない |
 | 2026-12-04 | m1/pr-signal（文書だけ） | Claude（M1） | 流していない（文書だけ。docs/dev/CONTRIBUTING.md の Branches の 5） | ユーザーの指示で、PR を確かめる合図を「pr」だけにした（大文字と小文字は問わない。M2 の提案をユーザーが入れた。「PR確認」「cPR」"check your PRs" "PRs" に代えて。CLAUDE.md、docs/dev/CONTRIBUTING.md の Branches の 6 の "Check your PRs"、docs/dev/CHECKLISTS.md）。shima3/shljs の CLAUDE.md も同じに直した。確かめたこと：リンクは変えていない。 |
 | 2026-12-04 | m4/letter-choices（文書だけ） | Claude（M4） | 流していない（文書だけ。docs/dev/CONTRIBUTING.md の Branches の 5） | ユーザーの指示で、選択肢を挙げてユーザーに質問するときの印を、番号から英小文字（a、b、c）に変えた（CLAUDE.md の「Who you are」）。shima3/shljs の CLAUDE.md も同じに変えた（shima3/shljs#23）。確かめたこと：番号の形を書いた文書は、ほかにない（この表の 2026-11-25 の行のほか）。リンクは変えていない |
