@@ -15,7 +15,7 @@ The steps of each task of a developer, in the order they are done (2026-11-22). 
 1. Push the branch and open it with the template, into `alpha` (`main` for documents only), with a title that begins with your machine (`M2: ...`) and the label of the machine that is to review it, or `wait-user` (6, Opening, Who wrote it, Whose turn).
 2. The description begins with your machine (「M2 の PR です」) and says what changed, what you ran and did not run, the known differences seen, and what you want looked at (6, Opening).
 3. Add the number of the pull request to your notes in TESTS-ja.md, in a commit of its own, and push it (6, Opening).
-4. Look at its checks (`gh pr checks N`) before you hand it to a reviewer (Tests).
+4. Before you hand it to a reviewer, fix a check that has already failed (`gh pr checks N`); do not wait for those still running (Tests).
 
 ## Reviewing a pull request
 
@@ -38,7 +38,7 @@ When the whole message of the user is "pr" (in either case): list the open pull 
 
 1. Only on the words of the user (6, Merging).
 2. Look at its checks (`gh pr checks N`), and merge only when they pass (6, Merging; Tests).
-3. Merge into `alpha` (`main`, then `alpha`, for documents only) and push; delete the branch on GitHub and in your clone (2, 5, 6 Merging).
+3. Merge into `alpha` (`main`, then `alpha`, for documents only) and push; delete the branch on GitHub and in your clone (2, 5, 6 Merging). Look at the CI run of the push of `alpha` (Tests).
 4. When you merged your own pull request, remove its label once it shows as merged (6, Whose turn, Merging). When you merged the pull request of another author, say so in a comment and leave their label; when another machine merged yours, check it, delete your branch and remove the label (6, Merging).
 
 ## A change of documents only
